@@ -1,5 +1,7 @@
 import type { Exercise, Routine, Session, Settings } from '../../models';
 import { cloudClient } from './client';
+import { stableUuid } from './hash';
+import type { RemoteData } from './merge';
 import {
   exerciseToRow,
   exercisesFromRows,
@@ -20,13 +22,6 @@ import {
   settingsToRow,
 } from './mappers';
 
-export interface CloudData {
-  routines: Routine[];
-  exercises: Exercise[];
-  sessions: Session[];
-  settings: Settings | null;
-}
-
 interface QueryError {
   message: string;
 }
@@ -40,47 +35,47 @@ function rows<T>(result: { data: unknown; error: QueryError | null }, what: stri
   return (result.data ?? []) as T[];
 }
 
-/** Descarga todo lo del usuario (el RLS deja pasar solo sus filas). */
-export async function cloudPull(): Promise<CloudData> {
-  const c = cloudClient();
-  const [
-    routinesResult,
-    daysResult,
-    routineExercisesResult,
-    plannedResult,
-    sessionsResult,
-    entriesResult,
-    performedResult,
-    exercisesResult,
-    settingsResult,
-  ] = await Promise.all([
-    c.from('routines').select('*'),
-    c.from('routine_days').select('*'),
-    c.from('routine_exercises').select('*'),
-    c.from('planned_sets').select('*'),
-    c.from('sessions').select('*'),
-    c.from('session_entries').select('*'),
-    c.from('performed_sets').select('*'),
-    c.from('exercises').select('*'),
-    c.from('settings').select('*').limit(1),
-  ]);
+const PAGE_SIZE = 1_000;
 
-  const settingsRows = rows<SettingsRow>(settingsResult, 'leer los ajustes');
+// PostgREST corta cada respuesta (1000 filas por defecto) sin dar error: sin paginar, a un
+// historial largo le faltarían series.
+async function readAll<T>(table: string, what: string): Promise<T[]> {
+  const all: T[] = [];
+  for (;;) {
+    const result = await cloudClient()
+      .from(table)
+      .select('*', { count: 'exact' })
+      .order('id')
+      .range(all.length, all.length + PAGE_SIZE - 1);
+    const page = rows<T>(result, what);
+    all.push(...page);
+    if (page.length === 0 || all.length >= (result.count ?? 0)) return all;
+  }
+}
+
+/** Descarga todo lo del usuario (el RLS deja pasar solo sus filas). */
+export async function cloudPull(): Promise<RemoteData> {
+  const [routines, days, routineExercises, planned, sessions, entries, performed, settingsResult] =
+    await Promise.all([
+      readAll<RoutineRow>('routines', 'leer las rutinas'),
+      readAll<RoutineDayRow>('routine_days', 'leer los días'),
+      readAll<RoutineExerciseRow>('routine_exercises', 'leer los ejercicios de rutina'),
+      readAll<PlannedSetRow>('planned_sets', 'leer las series planeadas'),
+      readAll<SessionRow>('sessions', 'leer las sesiones'),
+      readAll<SessionEntryRow>('session_entries', 'leer los ejercicios de la sesión'),
+      readAll<PerformedSetRow>('performed_sets', 'leer las series hechas'),
+      cloudClient().from('settings').select('*').limit(1),
+    ]);
+  // El último: otro dispositivo sube el catálogo antes que lo que lo usa, y leerlo a la vez
+  // podría dejar ejercicios sin su vínculo.
+  const exercises = await readAll<ExerciseRow>('exercises', 'leer el catálogo');
+  const settingsRow = rows<SettingsRow>(settingsResult, 'leer los ajustes')[0];
 
   return {
-    routines: routinesFromRows({
-      routines: rows<RoutineRow>(routinesResult, 'leer las rutinas'),
-      days: rows<RoutineDayRow>(daysResult, 'leer los días'),
-      exercises: rows<RoutineExerciseRow>(routineExercisesResult, 'leer los ejercicios de rutina'),
-      sets: rows<PlannedSetRow>(plannedResult, 'leer las series planeadas'),
-    }),
-    exercises: exercisesFromRows(rows<ExerciseRow>(exercisesResult, 'leer el catálogo')),
-    sessions: sessionsFromRows({
-      sessions: rows<SessionRow>(sessionsResult, 'leer las sesiones'),
-      entries: rows<SessionEntryRow>(entriesResult, 'leer los ejercicios de la sesión'),
-      sets: rows<PerformedSetRow>(performedResult, 'leer las series hechas'),
-    }),
-    settings: settingsFromRow(settingsRows[0] ?? null),
+    routines: routinesFromRows({ routines, days, exercises: routineExercises, sets: planned }),
+    exercises: exercisesFromRows(exercises),
+    sessions: sessionsFromRows({ sessions, entries, sets: performed }),
+    settings: settingsRow ? settingsFromRow(settingsRow) : null,
   };
 }
 
@@ -125,53 +120,54 @@ export async function cloudDeleteRoutines(ids: string[], userId: string): Promis
   );
 }
 
+/**
+ * Las filas hijas llevan un id que sale de su posición, así que repetir una subida cortada a
+ * medias escribe encima en vez de duplicar, y la nube nunca pasa por «sesión sin series».
+ */
 export async function cloudPushSession(session: Session, userId: string): Promise<void> {
   const c = cloudClient();
   const payload = sessionToRows(session, userId);
+  const entryId = (entry: number) => stableUuid(`${session.id}/${entry}`);
+  const entries = payload.entries.map((entry) => ({ ...entry, id: entryId(entry.position) }));
+  const sets = payload.sets.map(({ entry_position, ...set }) => ({
+    ...set,
+    id: stableUuid(`${session.id}/${entry_position}/${set.position}`),
+    session_entry_id: entryId(entry_position),
+  }));
+  const idList = (items: { id: string }[]) => `(${items.map((item) => item.id).join(',')})`;
 
   fail(
     (await c.from('sessions').upsert(payload.session, { onConflict: 'user_id,id' })).error,
     'guardar la sesión',
   );
 
-  fail(
-    (
-      await c
-        .from('session_entries')
-        .delete()
-        .eq('session_id', session.id)
-        .eq('user_id', userId)
-    ).error,
-    'guardar los ejercicios de la sesión',
-  );
-
-  if (payload.entries.length === 0) return;
-
-  const inserted = await c
+  let spareEntries = c
     .from('session_entries')
-    .insert(payload.entries)
-    .select('id, position');
-  const created = rows<{ id: string; position: number }>(
-    inserted,
+    .delete()
+    .eq('session_id', session.id)
+    .eq('user_id', userId);
+  if (entries.length > 0) spareEntries = spareEntries.not('id', 'in', idList(entries));
+  fail((await spareEntries).error, 'guardar los ejercicios de la sesión');
+  if (entries.length === 0) return;
+
+  fail(
+    (await c.from('session_entries').upsert(entries, { onConflict: 'user_id,id' })).error,
     'guardar los ejercicios de la sesión',
   );
 
-  const idByPosition = new Map(created.map((row) => [Number(row.position), row.id]));
-  // Nunca se descartan series en silencio: si alguna no enlaza con su ejercicio, falla
-  // visible y reintentable en vez de dejar la nube a medias sin que nadie se entere.
-  const unlinked = payload.sets.filter((set) => !idByPosition.has(set.entry_position));
-  if (unlinked.length > 0) {
-    throw new Error(
-      `No se pudieron guardar ${unlinked.length} serie(s) de la sesión: faltan sus ejercicios.`,
-    );
-  }
-  const sets = payload.sets.map(({ entry_position, ...set }) => ({
-    ...set,
-    session_entry_id: idByPosition.get(entry_position) as string,
-  }));
-  if (sets.length > 0) {
-    fail((await c.from('performed_sets').insert(sets)).error, 'guardar las series hechas');
-  }
+  let spareSets = c
+    .from('performed_sets')
+    .delete()
+    .in('session_entry_id', entries.map((entry) => entry.id))
+    .eq('user_id', userId);
+  if (sets.length > 0) spareSets = spareSets.not('id', 'in', idList(sets));
+  fail((await spareSets).error, 'guardar las series hechas');
+  if (sets.length === 0) return;
+
+  fail(
+    (await c.from('performed_sets').upsert(sets, { onConflict: 'user_id,id' })).error,
+    'guardar las series hechas',
+  );
 }
 
 export async function cloudDeleteSessions(ids: string[], userId: string): Promise<void> {

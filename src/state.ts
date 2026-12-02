@@ -444,12 +444,13 @@ export function importRoutines(text: string): {
   };
 }
 
+/** Devuelve si los datos quedaron guardados en el dispositivo. */
 export function replaceAll(data: {
   routines: Routine[];
   exercises?: Exercise[];
   sessions: Session[];
   settings: Settings;
-}): void {
+}): Promise<boolean> {
   const deduped = mergeDuplicateExercises(data.exercises ?? []);
   const routines = data.routines;
   const repaired = repairExerciseLinks(routines, data.sessions, deduped.exercises);
@@ -460,12 +461,20 @@ export function replaceAll(data: {
     settings: { ...DEFAULT_SETTINGS, ...data.settings },
     loadError: undefined,
   });
-  db.replaceAllData({
-    routines: state.routines,
-    exercises: state.exercises,
-    sessions: state.sessions,
-    settings: state.settings,
-  }).catch((e) => logError('importar la copia', e));
+  return db
+    .replaceAllData({
+      routines: state.routines,
+      exercises: state.exercises,
+      sessions: state.sessions,
+      settings: state.settings,
+    })
+    .then(
+      () => true,
+      (e) => {
+        logError('importar la copia', e);
+        return false;
+      },
+    );
 }
 
 export function clearAllData(): void {

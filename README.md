@@ -166,8 +166,12 @@ ejercicios, las sesiones y los ajustes en todos tus dispositivos, con los cambio
   por `user_id` y el **RLS** hace que cada cuenta solo vea lo suyo; se puede consultar con SQL
   desde el panel de Supabase.
 - **Subida por diferencias**: al guardar se suben solo esa rutina, esa sesión o esos ajustes,
-  no la base entera (`src/services/cloud/sync.ts`). Las tablas hijas sin id propio se
-  reescriben completas con su padre.
+  no la base entera (`src/services/cloud/sync.ts`). Los hijos de una sesión llevan un id que
+  sale de su posición: repetir una subida cortada escribe encima en vez de duplicar.
+- **Fusión, no sustitución** (`src/services/cloud/merge.ts`): cada dispositivo recuerda la
+  huella de lo último que tuvo en común con la nube. Al bajar, lo que solo cambió en un lado se
+  queda con ese cambio y, si cambió en los dos, manda el dispositivo. Entrenar con mala
+  cobertura o abrir otro dispositivo atrasado no desmarca series.
 - **Realtime**: los cambios hechos en otro dispositivo llegan al momento y la copia local se
   actualiza sin recargar.
 - **Primera vez con datos en los dos lados**: la app pregunta qué se queda (local o nube) en

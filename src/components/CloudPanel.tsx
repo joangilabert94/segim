@@ -117,8 +117,8 @@ export function CloudPanel() {
             {cloud.lastSyncAt ? ` Última sincronización: ${fmtDateTime(cloud.lastSyncAt)}.` : ''}
           </p>
           <div class="btn-row">
-            <button class="btn btn-primary" style="flex:1" disabled={cloud.busy} onClick={() => void cloudSyncNow()}>
-              {cloud.busy ? 'Subiendo…' : '☁️ Subir ahora'}
+            <button class="btn btn-primary" style="flex:1" disabled={cloud.busy} onClick={cloudSyncNow}>
+              {cloud.busy ? 'Sincronizando…' : '☁️ Sincronizar ahora'}
             </button>
             <button class="btn" style="flex:1" disabled={cloud.busy} onClick={() => void cloudSignOut()}>
               Cerrar sesión

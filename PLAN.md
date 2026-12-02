@@ -260,6 +260,8 @@ src/
       config.ts            # URL y publishable key de Supabase
       client.ts            # sesión y acceso a la API
       mappers.ts           # modelo de la app ↔ filas SQL
+      hash.ts              # huellas e ids estables
+      merge.ts             # fusión a tres bandas: base común, local y nube
       sync.ts              # subida por diferencias y descarga completa
       bridge.ts            # estado de la nube para la UI y realtime
     format.ts              # fechas/números es-ES
@@ -282,7 +284,7 @@ src/
     tokens.css
     base.css
     components.css
-tests/                     # vitest (207): comparación por id, catálogo, prefill, clonado, stats, nube
+tests/                     # vitest (239): comparación por id, catálogo, prefill, clonado, stats, nube
 README.md
 ```
 
@@ -460,6 +462,15 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **v0.13.2** — con mala cobertura, una serie marcada volvía a salir desmarcada: al arrancar se
+  subía todo el historial y al final se sustituían los datos locales por los descargados, y lo
+  mismo al recibir un aviso de realtime; lo marcado entre medias se perdía. Ahora la nube se
+  **fusiona** con lo local a tres bandas (`merge.ts`, base en `segim-cloud-base` de
+  localStorage), las subidas y bajadas van de una en una, y arrancar solo sube lo que cambió.
+  Además: descarga paginada (PostgREST cortaba en 1000 filas), subida de sesiones repetible sin
+  duplicar, tiempo límite de 30 s por petición, reintento al recuperar la red o volver a la
+  app, sin red ya no se da por cerrada la sesión, y borrar un ejercicio en uso ya no atasca la
+  sincronización. «Subir ahora» pasa a «Sincronizar ahora».
 - **v0.13.1** — corrección de la sincronización: desde el primer sync los dos lados siempre
   tienen datos, así que cada recarga entraba en la pantalla de elección y la sincronización
   automática quedaba muerta hasta pulsar el botón a mano. Ahora la reconciliación se pregunta

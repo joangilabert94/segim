@@ -442,16 +442,16 @@ export function diffEntities<T>(
   pushed: Map<string, string>,
   next: T[],
   keyOf: (value: T) => string,
+  print: (value: T) => string = JSON.stringify,
 ): EntityDiff<T> {
   const diff: EntityDiff<T> = { added: [], changed: [], removed: [] };
   const seen = new Set<string>();
   for (const value of next) {
     const key = keyOf(value);
     seen.add(key);
-    const json = JSON.stringify(value);
     const previous = pushed.get(key);
     if (previous === undefined) diff.added.push(value);
-    else if (previous !== json) diff.changed.push(value);
+    else if (previous !== print(value)) diff.changed.push(value);
   }
   for (const key of pushed.keys()) {
     if (!seen.has(key)) diff.removed.push(key);

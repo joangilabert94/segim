@@ -77,8 +77,10 @@ export async function replaceAllData(data: {
     ...data.sessions.map((s): [IDBValidKey, unknown] => [sessionKey(s.id), s]),
   ];
   const keep = new Set(entries.map(([key]) => key));
-  const stale = (await keys()).filter((k) => !keep.has(k));
+  // Las dos transacciones se abren ya, sin await en medio: si no, un guardado hecho mientras
+  // tanto se ejecutaría antes y estas entradas, más viejas, lo pisarían.
+  const existing = keys();
   // Primero se escribe y luego se borra: si se corta a medias sobran datos, no faltan.
   await setMany(entries);
-  await delMany(stale);
+  await delMany((await existing).filter((k) => !keep.has(k)));
 }

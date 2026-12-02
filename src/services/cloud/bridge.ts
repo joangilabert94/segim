@@ -1,9 +1,25 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Exercise, Routine, Session, Settings } from '../../models';
 import { getState, replaceAll, subscribe } from '../../state';
 import { isCloudConfigured } from './config';
-import { cloudClient } from './client';
+import { cloudClient, isOfflineAuthError } from './client';
 import { diffEntities } from './mappers';
+import {
+  baseOf,
+  emptyBase,
+  forgetBase,
+  IN_DOUBT,
+  loadBase,
+  mergeData,
+  printExercise,
+  printRoutine,
+  printSession,
+  printSettings,
+  type RemoteData,
+  sameData,
+  saveBase,
+  type SyncBase,
+  type SyncData,
+} from './merge';
 import {
   cloudDeleteExercises,
   cloudDeleteRoutines,
@@ -48,55 +64,25 @@ export function useCloud(): CloudStatus {
   return status;
 }
 
-interface Snapshot {
-  routines: Map<string, string>;
-  sessions: Map<string, string>;
-  exercises: Map<string, string>;
-  settings: string;
-}
-
-interface LocalData {
-  routines: Routine[];
-  exercises: Exercise[];
-  sessions: Session[];
-  settings: Settings;
-}
-
-const emptySnapshot = (): Snapshot => ({
-  routines: new Map(),
-  sessions: new Map(),
-  exercises: new Map(),
-  settings: '',
-});
-
-function snapshot(data: LocalData): Snapshot {
-  return {
-    routines: new Map(data.routines.map((item) => [item.id, JSON.stringify(item)])),
-    sessions: new Map(data.sessions.map((item) => [item.id, JSON.stringify(item)])),
-    exercises: new Map(data.exercises.map((item) => [item.id, JSON.stringify(item)])),
-    settings: JSON.stringify(data.settings),
-  };
-}
-
 let userId: string | null = null;
-let pushed: Snapshot = emptySnapshot();
+let attached = false;
+let base: SyncBase = emptyBase();
 let unsubscribeStore: (() => void) | null = null;
 let unsubscribeRemote: (() => void) | null = null;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let pullTimer: ReturnType<typeof setTimeout> | null = null;
 let suppressPullUntil = 0;
 let applying = false;
-let syncing = false;
-let dirty = false;
-let pullDeferrals = 0;
+let needsPull = false;
+let syncQueued = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryAttempts = 0;
+let wakeBound = false;
 
 const PUSH_DELAY_MS = 1_200;
 const PUSH_RETRY_DELAY_MS = 5_000;
 const PULL_DELAY_MS = 600;
-const PULL_RETRY_DELAY_MS = 800;
-const MAX_PULL_DEFERRALS = 30;
+const SUPPRESS_PULL_MS = 3_000;
 const PUSH_AUTO_RETRY_BASE_MS = 5_000;
 const PUSH_AUTO_RETRY_MAX_MS = 60_000;
 const PUSH_AUTO_MAX_ATTEMPTS = 20; // ~ con backoff, varios minutos de reintentos en segundo plano
@@ -131,72 +117,97 @@ function hasData(data: { routines: unknown[]; sessions: unknown[]; exercises: un
   return data.routines.length > 0 || data.sessions.length > 0 || data.exercises.length > 0;
 }
 
-function localData(): LocalData {
+function localData(): SyncData {
   const s = getState();
   return { routines: s.routines, exercises: s.exercises, sessions: s.sessions, settings: s.settings };
 }
 
-// La nube no guarda paletas: las de este dispositivo sobreviven a cualquier aplicación
-// de ajustes remotos (pull, conexión inicial, elección de lado en el conflicto).
-function withLocalPalettes(remote: Settings | null, local: Settings): Settings {
-  if (!remote) return local;
-  return { ...remote, lightPalette: local.lightPalette, darkPalette: local.darkPalette };
+let queue: Promise<unknown> = Promise.resolve();
+
+// Subidas y bajadas de una en una: una bajada que se cruza con una subida propia trae filas de
+// antes o de mitad de la subida, y parecerían cambios hechos en otro dispositivo.
+function exclusive(job: () => Promise<void>): Promise<void> {
+  const run = queue.then(job);
+  queue = run.catch(() => undefined);
+  return run;
 }
 
-function sameMap(a: Map<string, string>, b: Map<string, string>): boolean {
-  if (a.size !== b.size) return false;
-  for (const [key, value] of a) {
-    if (b.get(key) !== value) return false;
+// La nube no guarda paletas: las de este dispositivo sobreviven a los ajustes remotos.
+function withLocalPalettes(remote: RemoteData, local: SyncData): RemoteData {
+  if (!remote.settings) return remote;
+  const { lightPalette, darkPalette } = local.settings;
+  return { ...remote, settings: { ...remote.settings, lightPalette, darkPalette } };
+}
+
+/** Lo local se lee aquí, ya descargado lo remoto: lo editado durante la descarga cuenta. */
+async function applyRemote(uid: string, downloaded: RemoteData): Promise<void> {
+  const local = localData();
+  const remote = withLocalPalettes(downloaded, local);
+  // Nunca vaciar el dispositivo porque la nube esté vacía: se rellena la nube.
+  if (!hasData(remote) && hasData(local)) base = emptyBase();
+
+  const merged = mergeData(base, local, remote);
+  const next = baseOf(remote);
+  base = next;
+  let saved = true;
+  if (!sameData(merged, local)) {
+    let saving: Promise<boolean>;
+    applying = true;
+    try {
+      saving = replaceAll(merged);
+    } finally {
+      applying = false;
+    }
+    saved = await saving;
   }
-  return true;
+  // Si lo bajado no llegó al disco, al reabrir lo viejo pasaría por un cambio local.
+  if (saved && userId === uid) saveBase(uid, next);
 }
 
-/**
- * ¿Hay cambios locales pendientes de subir? Si los hay, un pull ahora los
- * sobrescribiría sin remedio: primero debe ir el push.
- */
-function hasUnpushedChanges(): boolean {
-  const current = snapshot(localData());
-  return (
-    !sameMap(current.routines, pushed.routines) ||
-    !sameMap(current.sessions, pushed.sessions) ||
-    !sameMap(current.exercises, pushed.exercises) ||
-    current.settings !== pushed.settings
+function pendingChanges(data: SyncData) {
+  const routines = diffEntities(base.routines, data.routines, (r) => r.id, printRoutine);
+  const sessions = diffEntities(base.sessions, data.sessions, (s) => s.id, printSession);
+  const exercises = diffEntities(base.exercises, data.exercises, (e) => e.id, printExercise);
+  const changes = {
+    routines: [...routines.added, ...routines.changed],
+    sessions: [...sessions.added, ...sessions.changed],
+    exercises: [...exercises.added, ...exercises.changed],
+    settings: base.settings !== printSettings(data.settings),
+    removedRoutines: routines.removed,
+    removedSessions: sessions.removed,
+    removedExercises: exercises.removed,
+  };
+  const any = Object.values(changes).some((item) =>
+    typeof item === 'boolean' ? item : item.length > 0,
   );
+  return any ? changes : null;
 }
 
-/**
- * Sube TODO lo local sobrescribiendo filas remotas del mismo id, pero SIN borrar nada:
- * a diferencia de cloudPushAll, no poda. Es seguro usarlo en cada arranque aunque la
- * nube tenga cosas que este dispositivo no conoce todavía.
- */
-async function cloudUpsertAllNoPrune(data: LocalData, uid: string): Promise<void> {
-  await cloudPushExercises(data.exercises, uid);
-  for (const routine of data.routines) await cloudPushRoutine(routine, uid);
-  for (const session of data.sessions) await cloudPushSession(session, uid);
-  await cloudPushSettings(data.settings, uid);
-}
+async function pushPending(uid: string): Promise<void> {
+  const data = localData();
+  const changes = pendingChanges(data);
+  if (!changes) return;
 
-/**
- * Ya vinculado: no hay conflicto que preguntar. Primero se sube lo local (prevalece id a
- * id, sin borrar nada) y luego se aplica lo remoto resultante encima (así sobreviven las
- * filas de otros dispositivos y lo subido hace un momento).
- */
-async function reconcileLinked(uid: string, local: LocalData): Promise<void> {
-  await cloudUpsertAllNoPrune(local, uid);
-  const remote = await cloudPull();
-  applying = true;
-  try {
-    replaceAll({
-      routines: remote.routines,
-      exercises: remote.exercises,
-      sessions: remote.sessions,
-      settings: withLocalPalettes(remote.settings, local.settings),
-    });
-  } finally {
-    applying = false;
-  }
-  pushed = snapshot(localData());
+  for (const item of changes.routines) base.routines.set(item.id, IN_DOUBT);
+  for (const item of changes.sessions) base.sessions.set(item.id, IN_DOUBT);
+  for (const item of changes.exercises) base.exercises.set(item.id, IN_DOUBT);
+  if (changes.settings) base.settings = IN_DOUBT;
+  saveBase(uid, base);
+
+  suppressPullUntil = Date.now() + SUPPRESS_PULL_MS;
+  await cloudPushExercises(changes.exercises, uid);
+  for (const routine of changes.routines) await cloudPushRoutine(routine, uid);
+  await cloudDeleteRoutines(changes.removedRoutines, uid);
+  for (const session of changes.sessions) await cloudPushSession(session, uid);
+  await cloudDeleteSessions(changes.removedSessions, uid);
+  if (changes.settings) await cloudPushSettings(data.settings, uid);
+  // Al final: mientras una fila lo referencie, Postgres rechaza borrar un ejercicio.
+  await cloudDeleteExercises(changes.removedExercises, uid);
+  suppressPullUntil = Date.now() + SUPPRESS_PULL_MS;
+
+  if (userId !== uid) return;
+  base = baseOf(data);
+  saveBase(uid, base);
 }
 
 function startListeners(): void {
@@ -211,7 +222,7 @@ function clearRetry(): void {
 }
 
 // Tras un fallo, se reintenta solo (con backoff): un corte de red ya no deja la nube
-// desactualizada hasta que el usuario vuelva a tocar algo o pulse «Subir ahora».
+// desactualizada hasta que el usuario vuelva a tocar algo o pulse «Sincronizar ahora».
 function scheduleRetry(): void {
   if (retryAttempts >= PUSH_AUTO_MAX_ATTEMPTS) return;
   if (retryTimer) clearTimeout(retryTimer);
@@ -219,7 +230,8 @@ function scheduleRetry(): void {
   retryAttempts += 1;
   retryTimer = setTimeout(() => {
     retryTimer = null;
-    void syncUp();
+    if (attached) requestSync(true);
+    else void startCloud();
   }, delay);
 }
 
@@ -228,7 +240,7 @@ function stopListeners(): void {
   if (pullTimer) clearTimeout(pullTimer);
   pushTimer = null;
   pullTimer = null;
-  pullDeferrals = 0;
+  needsPull = false;
   clearRetry();
   unsubscribeStore?.();
   unsubscribeRemote?.();
@@ -238,191 +250,120 @@ function stopListeners(): void {
 
 function onLocalChange(): void {
   // Los cambios que llegan de la nube no se devuelven a la nube.
-  if (applying) return;
-  // En 'error' se reintenta igualmente: si no, un fallo transitorio dejaría la
-  // nube desconectada para el resto de la sesión.
-  if (status.phase !== 'ready' && status.phase !== 'error') return;
+  if (applying || !attached) return;
   if (pushTimer) clearTimeout(pushTimer);
   const delay = status.phase === 'error' ? PUSH_RETRY_DELAY_MS : PUSH_DELAY_MS;
   pushTimer = setTimeout(() => {
     pushTimer = null;
-    void syncUp();
+    requestSync(false);
   }, delay);
 }
 
 function onRemoteChange(): void {
-  // En 'error' una señal de que la red vive: reintentar la subida (nunca aplicar
-  // la nube encima de cambios locales sin subir). En 'choice' el usuario aún no ha
-  // elegido y un pull pisaría el lado local sin permiso.
-  if (status.phase === 'error') {
-    onLocalChange();
-    return;
-  }
-  if (status.phase !== 'ready') return;
   // Los eventos que provocan nuestras propias subidas llegan unos segundos después:
-  // no se descartan, se aplaza el pull a que termine la ventana de supresión.
+  // no se descartan, se aplaza la bajada a que termine la ventana de supresión.
   const wait = Math.max(0, suppressPullUntil - Date.now());
   if (pullTimer) clearTimeout(pullTimer);
   pullTimer = setTimeout(
     () => {
       pullTimer = null;
-      void pullDown();
+      requestSync(true);
     },
     wait > 0 ? wait + 100 : PULL_DELAY_MS,
   );
 }
 
-async function syncUp(): Promise<void> {
-  const current = userId;
-  if (!current || (status.phase !== 'ready' && status.phase !== 'error')) return;
-  if (syncing) {
-    dirty = true;
-    return;
-  }
-  syncing = true;
-  try {
-    const data = localData();
-    const routinesDiff = diffEntities(pushed.routines, data.routines, (r) => r.id);
-    const sessionsDiff = diffEntities(pushed.sessions, data.sessions, (s) => s.id);
-    const exercisesDiff = diffEntities(pushed.exercises, data.exercises, (e) => e.id);
-
-    if (routinesDiff.added.length + routinesDiff.changed.length > 0
-      || sessionsDiff.added.length + sessionsDiff.changed.length > 0
-      || exercisesDiff.added.length + exercisesDiff.changed.length > 0
-      || exercisesDiff.removed.length + routinesDiff.removed.length + sessionsDiff.removed.length > 0
-      || JSON.stringify(data.settings) !== pushed.settings) {
-      suppressPullUntil = Date.now() + 3_000;
-    }
-
-    await cloudPushExercises([...exercisesDiff.added, ...exercisesDiff.changed], current);
-    // Las borradas van después de subir las que quedan: si no, el vínculo se perdería.
-    await cloudDeleteExercises(exercisesDiff.removed, current);
-
-    for (const routine of [...routinesDiff.added, ...routinesDiff.changed]) {
-      await cloudPushRoutine(routine, current);
-    }
-    await cloudDeleteRoutines(routinesDiff.removed, current);
-
-    for (const session of [...sessionsDiff.added, ...sessionsDiff.changed]) {
-      await cloudPushSession(session, current);
-    }
-    await cloudDeleteSessions(sessionsDiff.removed, current);
-
-    if (JSON.stringify(data.settings) !== pushed.settings) {
-      await cloudPushSettings(data.settings, current);
-    }
-
-    pushed = snapshot(data);
-    clearRetry();
-    startListeners();
-    setStatus({ lastSyncAt: new Date().toISOString(), message: undefined, phase: 'ready' });
-  } catch (err) {
-    setStatus({ phase: 'error', busy: false, message: messageOf(err) });
-    scheduleRetry();
-  } finally {
-    syncing = false;
-    if (dirty) {
-      dirty = false;
-      onLocalChange();
-    }
-  }
+function synced(): void {
+  clearRetry();
+  setStatus({
+    phase: 'ready',
+    busy: false,
+    lastSyncAt: new Date().toISOString(),
+    message: undefined,
+  });
 }
 
-async function pullDown(): Promise<void> {
-  const current = userId;
-  if (!current) return;
-  // Primero el push: si hay cambios locales sin subir o uno en curso, aplicar la
-  // nube ahora los destruiría sin remedio. Se aplaza el pull (acotado) y el push
-  // los sube; después el pull ya encuentra la nube al día.
-  if (syncing || pushTimer !== null || hasUnpushedChanges()) {
-    if (pullDeferrals < MAX_PULL_DEFERRALS) {
-      pullDeferrals += 1;
-      if (pullTimer) clearTimeout(pullTimer);
-      pullTimer = setTimeout(() => {
-        pullTimer = null;
-        void pullDown();
-      }, PULL_RETRY_DELAY_MS);
-    }
-    return;
-  }
-  pullDeferrals = 0;
-  try {
-    const remote = await cloudPull();
-    const local = localData();
-
-    // Nunca vaciar el dispositivo porque la nube esté vacía: se rellena la nube.
-    if (!hasData(remote) && hasData(local)) {
-      await cloudPushAll(local, current);
-      pushed = snapshot(local);
-      setStatus({ phase: 'ready', busy: false, lastSyncAt: new Date().toISOString() });
-      return;
-    }
-
-    applying = true;
-    try {
-      replaceAll({
-        routines: remote.routines,
-        exercises: remote.exercises,
-        sessions: remote.sessions,
-        // Sin fila de ajustes en la nube se conservan los locales (unidad, peso
-        // corporal, presets…), nunca se pisan con los valores por defecto.
-        settings: withLocalPalettes(remote.settings, local.settings),
-      });
-    } finally {
-      applying = false;
-    }
-    pushed = snapshot(localData());
-    setStatus({ phase: 'ready', busy: false, lastSyncAt: new Date().toISOString() });
-  } catch (err) {
-    setStatus({ phase: 'error', busy: false, message: messageOf(err) });
-  }
+function failed(err: unknown): void {
+  needsPull = true;
+  setStatus({ phase: 'error', busy: false, message: messageOf(err) });
+  scheduleRetry();
 }
 
-async function attach(uid: string, email: string | undefined, remoteData?: Awaited<ReturnType<typeof cloudPull>>): Promise<void> {
-  userId = uid;
-  setStatus({ phase: 'loading', busy: true, email, message: undefined });
-  const remote = remoteData ?? (await cloudPull());
-  const local = localData();
-  const remoteHasData = hasData(remote);
-  const localHasData = hasData(local);
-
-  if (remoteHasData && localHasData) {
-    // Ya vinculado en este dispositivo: reconciliar en silencio (sin tocar nada de la
-    // nube que este dispositivo no conozca) en lugar de preguntar en cada arranque.
-    if (isLinked(uid)) {
-      await reconcileLinked(uid, local);
-      startListeners();
-      markLinked(uid);
-      setStatus({ phase: 'ready', busy: false, lastSyncAt: new Date().toISOString() });
-      return;
-    }
-    // Dos orígenes con datos por primera vez: no se pisa ninguno sin que el usuario elija.
-    setStatus({ phase: 'choice', busy: false });
-    return;
-  }
-
-  if (remoteHasData) {
-    applying = true;
+function requestSync(pull: boolean): void {
+  needsPull ||= pull;
+  if (syncQueued) return;
+  syncQueued = true;
+  void exclusive(async () => {
+    syncQueued = false;
+    const uid = userId;
+    if (!uid || !attached) return;
+    const pullNow = needsPull;
+    needsPull = false;
     try {
-      replaceAll({
-        routines: remote.routines,
-        exercises: remote.exercises,
-        sessions: remote.sessions,
-        settings: withLocalPalettes(remote.settings, local.settings),
-      });
-    } finally {
-      applying = false;
+      if (pullNow) {
+        const remote = await cloudPull();
+        if (userId !== uid) return;
+        await applyRemote(uid, remote);
+      }
+      await pushPending(uid);
+      if (userId === uid) synced();
+    } catch (err) {
+      if (userId === uid) failed(err);
     }
-    pushed = snapshot(localData());
-  } else {
-    if (localHasData) await cloudPushAll(local, uid);
-    await cloudPushSettings(local.settings, uid);
-    pushed = snapshot(local);
-  }
+  });
+}
 
+// Al recuperar la red o volver a la app no se espera al siguiente reintento, y se recogen los
+// avisos de realtime que se perdieron mientras tanto.
+function wake(): void {
+  if (document.visibilityState === 'hidden') return;
+  if (status.phase !== 'ready' && status.phase !== 'error') return;
+  clearRetry();
+  if (attached) requestSync(true);
+  else void startCloud();
+}
+
+function bindWake(): void {
+  if (wakeBound || typeof window === 'undefined') return;
+  wakeBound = true;
+  window.addEventListener('online', wake);
+  document.addEventListener('visibilitychange', wake);
+}
+
+async function finishAttach(uid: string): Promise<void> {
+  attached = true;
   startListeners();
   markLinked(uid);
-  setStatus({ phase: 'ready', busy: false, lastSyncAt: new Date().toISOString() });
+  await pushPending(uid);
+  if (userId === uid) synced();
+}
+
+function attach(uid: string, email: string | undefined): Promise<void> {
+  if (userId !== uid) {
+    userId = uid;
+    attached = false;
+    base = loadBase(uid);
+  }
+  setStatus({ phase: 'loading', busy: true, email, message: undefined });
+  return exclusive(async () => {
+    if (userId !== uid) return;
+    try {
+      const remote = await cloudPull();
+      if (userId !== uid) return;
+      const local = localData();
+      if (hasData(remote) && hasData(local) && !isLinked(uid)) {
+        // Dos orígenes con datos por primera vez: no se pisa ninguno sin que el usuario elija.
+        setStatus({ phase: 'choice', busy: false });
+        return;
+      }
+      // Un dispositivo vacío (nuevo, o que no pudo leer sus datos) no es que se haya borrado todo.
+      if (!hasData(local)) base = { ...emptyBase(), settings: printSettings(local.settings) };
+      await applyRemote(uid, remote);
+      if (userId === uid) await finishAttach(uid);
+    } catch (err) {
+      if (userId === uid) failed(err);
+    }
+  });
 }
 
 /** Se llama al arrancar la app: retoma la sesión guardada, si la hay. */
@@ -431,17 +372,18 @@ export async function startCloud(): Promise<void> {
     setStatus({ phase: 'off', busy: false });
     return;
   }
+  bindWake();
   setStatus({ phase: 'loading', busy: true, message: undefined });
   try {
-    const { data } = await cloudClient().auth.getSession();
+    const { data, error } = await cloudClient().auth.getSession();
+    if (error && isOfflineAuthError(error)) throw error;
     if (!data.session) {
       setStatus({ phase: 'signed-out', busy: false, email: undefined });
       return;
     }
     await attach(data.session.user.id, data.session.user.email ?? undefined);
   } catch (err) {
-    setStatus({ phase: 'error', busy: false, message: messageOf(err) });
-    scheduleRetry();
+    failed(err);
   }
 }
 
@@ -497,7 +439,10 @@ export async function cloudSignUp(email: string, password: string): Promise<void
 export async function cloudSignOut(): Promise<void> {
   stopListeners();
   userId = null;
-  pushed = emptySnapshot();
+  attached = false;
+  base = emptyBase();
+  // Sin sesión lo que se borre o importe no se sigue: al volver se suman los dos lados.
+  forgetBase();
   try {
     await cloudClient().auth.signOut();
   } catch {
@@ -508,50 +453,33 @@ export async function cloudSignOut(): Promise<void> {
 
 /** Sin datos en ninguno de los dos lados deja de haber conflicto. */
 export async function resolveCloudChoice(choice: 'cloud' | 'local'): Promise<void> {
-  const current = userId;
-  if (!current) return;
+  const uid = userId;
+  if (!uid) return;
   setStatus({ busy: true, message: undefined });
-  try {
-    if (choice === 'local') {
-      const local = localData();
-      await cloudPushAll(local, current);
-      pushed = snapshot(local);
-    } else {
-      const remote = await cloudPull();
-      const local = localData();
-      applying = true;
-      try {
-        replaceAll({
-          routines: remote.routines,
-          exercises: remote.exercises,
-          sessions: remote.sessions,
-          settings: withLocalPalettes(remote.settings, local.settings),
-        });
-      } finally {
-        applying = false;
+  const chosen = localData();
+  await exclusive(async () => {
+    try {
+      if (choice === 'local') {
+        await cloudPushAll(chosen, uid);
+        if (userId !== uid) return;
+        base = baseOf(chosen);
+        saveBase(uid, base);
+      } else {
+        const remote = await cloudPull();
+        if (userId !== uid) return;
+        // Lo que había al elegir cuenta como ya sincronizado y cede ante la nube.
+        base = baseOf(chosen);
+        await applyRemote(uid, remote);
       }
-      pushed = snapshot(localData());
+      if (userId === uid) await finishAttach(uid);
+    } catch (err) {
+      if (userId === uid) failed(err);
     }
-    startListeners();
-    markLinked(current);
-    setStatus({ phase: 'ready', busy: false, lastSyncAt: new Date().toISOString() });
-  } catch (err) {
-    setStatus({ phase: 'error', busy: false, message: messageOf(err) });
-  }
+  });
 }
 
-/** «Subir ahora»: manda el estado de este dispositivo. */
-export async function cloudSyncNow(): Promise<void> {
-  const current = userId;
-  if (!current) return;
+export function cloudSyncNow(): void {
+  if (!userId) return;
   setStatus({ busy: true, message: undefined });
-  try {
-    const local = localData();
-    suppressPullUntil = Date.now() + 3_000;
-    await cloudPushAll(local, current);
-    pushed = snapshot(local);
-    setStatus({ phase: 'ready', busy: false, lastSyncAt: new Date().toISOString() });
-  } catch (err) {
-    setStatus({ phase: 'error', busy: false, message: messageOf(err) });
-  }
+  requestSync(true);
 }

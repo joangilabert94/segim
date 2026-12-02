@@ -17,7 +17,7 @@ vi.mock('idb-keyval', () => ({
 
 import { delMany, setMany } from 'idb-keyval';
 import { DEFAULT_SETTINGS, type Session } from '../src/models';
-import { clearAll, replaceAllData } from '../src/db/idb';
+import { clearAll, replaceAllData, saveSession } from '../src/db/idb';
 
 const session = (id: string): Session => ({
   id,
@@ -52,6 +52,19 @@ describe('importar una copia en IndexedDB', () => {
     expect(vi.mocked(setMany).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(delMany).mock.invocationCallOrder[0],
     );
+  });
+
+  it('no pisa una sesión guardada justo después', async () => {
+    const replacing = replaceAllData({
+      routines: [],
+      exercises: [],
+      sessions: [session('s1')],
+      settings: DEFAULT_SETTINGS,
+    });
+    const saving = saveSession({ ...session('s1'), dayName: 'Editada' });
+    await Promise.all([replacing, saving]);
+
+    expect((store.get('session:s1') as Session).dayName).toBe('Editada');
   });
 
   it('borrar todo deja el almacén vacío', async () => {

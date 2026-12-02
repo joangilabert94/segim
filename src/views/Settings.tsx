@@ -67,7 +67,7 @@ export function SettingsView() {
 
   const applyBackup = (backup: BackupFile | null) => {
     if (!backup) return;
-    replaceAll({
+    void replaceAll({
       routines: backup.routines,
       exercises: backup.exercises,
       sessions: backup.sessions,
