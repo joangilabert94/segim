@@ -490,19 +490,89 @@ describe('fallo al leer los datos del dispositivo', () => {
     expect(cloudMarks('nueva')).toEqual([true, true, true]);
   });
 
-  it('importar una copia entonces no borra de la nube lo que la copia no trae', async () => {
-    await linkedWith(workout('s1'), { ...workout('s2'), status: 'completed' });
-    await openWithReadError();
-    void state.replaceAll({
+  const importCopy = () =>
+    bridge.importBackup({
       routines: [],
       exercises: [],
       sessions: [workout('copia')],
       settings: DEFAULT_SETTINGS,
     });
+
+  it('importar una copia entonces no borra de la nube lo que la copia no trae', async () => {
+    await linkedWith(workout('s1'), { ...workout('s2'), status: 'completed' });
+    await openWithReadError();
+    importCopy();
+    await settle();
+
+    expect(server.rows('sessions').map((row) => row.id).sort()).toEqual(['copia', 's1', 's2']);
+  });
+
+  it('ni aunque se recargue antes de que sincronice', async () => {
+    await linkedWith(workout('s1'), { ...workout('s2'), status: 'completed' });
+    await openWithReadError();
+    server.before = () => {
+      throw new Error('sin red');
+    };
+    importCopy();
+    await settle(100);
+    server.before = () => undefined;
+    await openApp();
     void bridge.startCloud();
     await settle();
 
     expect(server.rows('sessions').map((row) => row.id).sort()).toEqual(['copia', 's1', 's2']);
+  });
+
+  it('importar con todo en orden sigue sustituyendo lo que había', async () => {
+    await linkedWith(workout('s1'), { ...workout('s2'), status: 'completed' });
+    importCopy();
+    await settle();
+
+    expect(server.rows('sessions').map((row) => row.id)).toEqual(['copia']);
+  });
+
+  it('nada de lo que se toque entonces cambia lo guardado', async () => {
+    disk.set('routines', [{ id: 'r1', name: 'Torso', days: [], archived: false, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }]);
+    disk.set('exercises', [{ id: 'e1', name: 'Press banca', createdAt: '2026-01-01T00:00:00.000Z' }]);
+    await linkedWith(workout());
+    const before = structuredClone([...disk.entries()]);
+    await openWithReadError();
+
+    state.createRoutine();
+    state.ensureExercise('Remo');
+    state.updateSettings({ bodyweight: 80 });
+    state.setUnit('lb');
+    state.startFreeSession();
+    state.deleteRoutine('r1');
+    state.deleteExerciseFromCatalog('e1');
+    state.deleteSession('s1');
+    await settle();
+    expect([...disk.entries()]).toEqual(before);
+
+    const { pushNotice } = await import('../src/services/notices');
+    expect(pushNotice).toHaveBeenCalledWith(expect.stringContaining('No se ha guardado'), 'error');
+
+    await openApp();
+    expect(state.getState().routines.map((item) => item.name)).toEqual(['Torso']);
+    expect(state.getState().exercises.map((item) => item.name)).toEqual(['Press banca']);
+    expect(state.getState().sessions.map((item) => item.id)).toEqual(['s1']);
+  });
+
+  it('tras importar una copia o borrar todo se vuelve a guardar', async () => {
+    await linkedWith(workout());
+    await openWithReadError();
+    importCopy();
+    state.createRoutine();
+    await settle();
+    expect(disk.get('routines')).toHaveLength(1);
+
+    await openWithReadError();
+    bridge.clearThisDevice();
+    await settle();
+    expect(disk.size).toBe(0);
+    state.createRoutine();
+    await settle();
+    expect(disk.get('routines')).toHaveLength(1);
   });
 });
 

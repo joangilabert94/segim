@@ -284,7 +284,7 @@ src/
     tokens.css
     base.css
     components.css
-tests/                     # vitest (260): comparación por id, catálogo, prefill, clonado, stats, nube
+tests/                     # vitest (264): comparación por id, catálogo, prefill, clonado, stats, nube
 README.md
 ```
 
@@ -462,6 +462,11 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **Sin publicar (después de v0.13.4)** — Si al abrir no se podían leer los datos del
+  dispositivo, cualquier cambio guardaba encima el estado vacío y los borraba. Ahora no se escribe
+  nada hasta poder leerlos: una pantalla de aviso con «Reintentar» tapa todo menos Ajustes, donde
+  se puede importar una copia o borrar los datos. Exportar se niega (la copia saldría vacía) e
+  importar en ese caso suma la copia a la nube en vez de sustituirla.
 - **v0.13.4** — «Subir los de este dispositivo» se atascaba si en la
   nube sobraba un ejercicio en uso, y dejaba filas viejas con más de 1000. Los borrados grandes
   van por tandas para no pasar del tamaño máximo de la URL. Importar una rutina con un ejercicio

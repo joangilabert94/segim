@@ -4,7 +4,6 @@ import type { BackupFile } from '../services/backup';
 import { buildBackup, downloadBackup, parseBackup } from '../services/backup';
 import {
   getState,
-  replaceAll,
   setUnit,
   updateSettings,
   useStore,
@@ -16,7 +15,7 @@ import type { DarkPaletteId, LightPaletteId } from '../models';
 import { currentTheme } from '../theme';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CloudPanel } from '../components/CloudPanel';
-import { clearThisDevice, isSignedIn, useCloud } from '../services/cloud/bridge';
+import { clearThisDevice, importBackup, isSignedIn, useCloud } from '../services/cloud/bridge';
 import { fmtWeightInput, parseNumber, plural } from '../services/format';
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
@@ -43,6 +42,13 @@ export function SettingsView() {
   };
 
   const exportar = () => {
+    if (s.loadError) {
+      setMessage({
+        kind: 'error',
+        text: 'La copia saldría vacía: no se han podido leer los datos de este dispositivo.',
+      });
+      return;
+    }
     try {
       const state = getState();
       downloadBackup(buildBackup(state));
@@ -68,7 +74,7 @@ export function SettingsView() {
 
   const applyBackup = (backup: BackupFile | null) => {
     if (!backup) return;
-    void replaceAll({
+    importBackup({
       routines: backup.routines,
       exercises: backup.exercises,
       sessions: backup.sessions,

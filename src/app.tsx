@@ -31,10 +31,14 @@ export function App() {
   const path = usePath();
   const s = useStore();
 
-  const inSession = path === '/sesion';
+  // Ajustes sigue accesible para importar una copia o borrar los datos.
+  const blocked = s.loadError !== undefined && path !== '/ajustes';
+  const inSession = path === '/sesion' && !blocked;
 
   let view = <NotFound />;
-  if (path === '/') {
+  if (blocked) {
+    view = <LoadError />;
+  } else if (path === '/') {
     view = <Hoy />;
   } else if (inSession) {
     view = <SessionView />;
@@ -58,11 +62,11 @@ export function App() {
   return (
     <div class="app">
       <main class={inSession ? 'view view--session' : 'view'}>
-        {s.loadError && (
+        {s.loadError && !blocked && (
           <div class="inline-msg is-error" role="alert" style="margin-bottom:12px">
-            {s.loadError}{' '}
-            <button class="btn btn-sm" onClick={() => navigate('/ajustes')}>
-              Ir a Ajustes
+            No se han podido leer los datos de este dispositivo. {s.loadError}{' '}
+            <button class="btn btn-sm" onClick={() => window.location.reload()}>
+              Reintentar
             </button>
           </div>
         )}
@@ -86,6 +90,25 @@ export function App() {
           ))}
         </nav>
       )}
+    </div>
+  );
+}
+
+function LoadError() {
+  const s = useStore();
+  return (
+    <div class="empty" role="alert">
+      <span class="empty-ico">⚠️</span>
+      <h3>No se han podido leer los datos de este dispositivo</h3>
+      <p>{s.loadError}</p>
+      <div class="btn-row" style="justify-content:center">
+        <button class="btn btn-primary" onClick={() => window.location.reload()}>
+          Reintentar
+        </button>
+        <button class="btn" onClick={() => navigate('/ajustes')}>
+          Ir a Ajustes
+        </button>
+      </div>
     </div>
   );
 }

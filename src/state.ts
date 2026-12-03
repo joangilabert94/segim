@@ -118,13 +118,29 @@ export async function loadState(): Promise<void> {
     setState({
       loaded: true,
       loadError:
-        'No se pudieron leer los datos guardados en este dispositivo. Cierra la app y vuelve a abrirla; si se repite, importa una copia desde Ajustes o borra los datos para empezar de cero.',
+        'Para no perderlos, no se guarda ningún cambio hasta poder leerlos. Reinténtalo o cierra la app y vuelve a abrirla; si se repite, importa una copia desde Ajustes o borra los datos para empezar de cero.',
     });
   }
 }
 
+// Sin haber podido leer lo guardado, escribir lo que hay en memoria lo borraría.
+function persist(what: string, write: () => Promise<void>): void {
+  if (state.loadError) {
+    pushNotice(
+      'No se ha guardado el cambio: antes hay que poder leer los datos de este dispositivo.',
+      'error',
+    );
+    return;
+  }
+  write().catch((e) => logError(what, e));
+}
+
 function persistRoutines(): void {
-  db.saveRoutines(state.routines).catch((e) => logError('guardar las rutinas', e));
+  persist('guardar las rutinas', () => db.saveRoutines(state.routines));
+}
+
+function persistSettings(): void {
+  persist('guardar los ajustes', () => db.saveSettings(state.settings));
 }
 
 export function getRoutine(id: string): Routine | undefined {
@@ -175,11 +191,11 @@ export function deleteRoutine(id: string): void {
         : state.settings,
   });
   persistRoutines();
-  db.saveSettings(state.settings).catch((e) => logError('guardar los ajustes', e));
+  persistSettings();
 }
 
 function persistExercises(): void {
-  db.saveExercises(state.exercises).catch((e) => logError('guardar el catálogo', e));
+  persist('guardar el catálogo', () => db.saveExercises(state.exercises));
 }
 
 export function getExercise(id: string): Exercise | undefined {
@@ -284,16 +300,14 @@ export function deleteExerciseFromCatalog(id: string): void {
   if (repaired.changedRoutines) persistRoutines();
   for (const sessionId of repaired.changedSessionIds) {
     const changed = repaired.sessions.find((s) => s.id === sessionId);
-    if (changed) {
-      db.saveSession(changed).catch((e) => logError('guardar la sesión', e));
-    }
+    if (changed) persistSession(changed);
   }
 }
 
 export function updateSettings(patch: Partial<Settings>): void {
   const settings = { ...state.settings, ...patch };
   setState({ settings });
-  db.saveSettings(settings).catch((e) => logError('guardar los ajustes', e));
+  persistSettings();
 }
 
 export function setUnit(unit: Unit): void {
@@ -312,12 +326,12 @@ export function setUnit(unit: Unit): void {
   setState({ routines, sessions, settings, exercises });
   persistRoutines();
   persistExercises();
-  db.saveSettings(settings).catch((e) => logError('guardar los ajustes', e));
+  persistSettings();
   sessions.forEach(persistSession);
 }
 
 function persistSession(session: Session): void {
-  db.saveSession(session).catch((e) => logError('guardar la sesión', e));
+  persist('guardar la sesión', () => db.saveSession(session));
 }
 
 export function getSession(id: string): Session | undefined {
@@ -398,7 +412,7 @@ export function reopenSession(id: string): Session | undefined {
 
 export function deleteSession(id: string): void {
   setState({ sessions: state.sessions.filter((s) => s.id !== id) });
-  db.removeSession(id).catch((e) => logError('borrar la sesión', e));
+  persist('borrar la sesión', () => db.removeSession(id));
 }
 
 export function exportRoutines(

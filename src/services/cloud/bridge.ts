@@ -479,6 +479,15 @@ export function isSignedIn({ phase }: CloudStatus): boolean {
   return phase !== 'off' && phase !== 'signed-out';
 }
 
+export function importBackup(data: SyncData): void {
+  const unread = getState().loadError !== undefined;
+  // Lo que no se pudo leer no es que se haya borrado: sin base, la copia se suma a la nube; con
+  // ella, lo que la copia no trae se borraría también de la nube. La de memoria ya está vacía.
+  if (unread) forgetBase();
+  void replaceAll(data);
+  if (unread) void startCloud();
+}
+
 /** Cierra antes la sesión: si no, el borrado subiría a la nube o la nube lo desharía. */
 export function clearThisDevice(): void {
   if (isSignedIn(status)) void cloudSignOut();
