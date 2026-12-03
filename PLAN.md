@@ -462,7 +462,7 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
-- **Sin publicar (después de v0.13.4)** — Si al abrir no se podían leer los datos del
+- **v0.13.5** — Si al abrir no se podían leer los datos del
   dispositivo, cualquier cambio guardaba encima el estado vacío y los borraba. Ahora no se escribe
   nada hasta poder leerlos: una pantalla de aviso con «Reintentar» tapa todo menos Ajustes, donde
   se puede importar una copia o borrar los datos. Exportar se niega (la copia saldría vacía) e
