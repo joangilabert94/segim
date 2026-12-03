@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { getState, replaceAll, subscribe } from '../../state';
+import { clearAllData, getState, replaceAll, subscribe } from '../../state';
 import { isCloudConfigured } from './config';
 import { cloudClient, isOfflineAuthError } from './client';
 import { diffEntities } from './mappers';
@@ -78,6 +78,7 @@ let syncQueued = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryAttempts = 0;
 let wakeBound = false;
+let signOuts = 0;
 
 const PUSH_DELAY_MS = 1_200;
 const PUSH_RETRY_DELAY_MS = 5_000;
@@ -344,6 +345,19 @@ function attach(uid: string, email: string | undefined): Promise<void> {
     attached = false;
     base = loadBase(uid);
   }
+  if (getState().loadError) {
+    // Lo que no se pudo leer sigue en el disco: guardar encima lo de la nube lo borraría. Y sin
+    // base, porque lo que no está en memoria no es que se haya borrado.
+    base = emptyBase();
+    setStatus({
+      phase: 'error',
+      busy: false,
+      email,
+      message:
+        'No se pudieron leer los datos de este dispositivo y, para no perderlos, no se sincroniza. Cierra la app y vuelve a abrirla.',
+    });
+    return Promise.resolve();
+  }
   setStatus({ phase: 'loading', busy: true, email, message: undefined });
   return exclusive(async () => {
     if (userId !== uid) return;
@@ -356,7 +370,7 @@ function attach(uid: string, email: string | undefined): Promise<void> {
         setStatus({ phase: 'choice', busy: false });
         return;
       }
-      // Un dispositivo vacío (nuevo, o que no pudo leer sus datos) no es que se haya borrado todo.
+      // Un dispositivo vacío (nuevo, o que perdió sus datos) no es que se haya borrado todo.
       if (!hasData(local)) base = { ...emptyBase(), settings: printSettings(local.settings) };
       await applyRemote(uid, remote);
       if (userId === uid) await finishAttach(uid);
@@ -374,8 +388,10 @@ export async function startCloud(): Promise<void> {
   }
   bindWake();
   setStatus({ phase: 'loading', busy: true, message: undefined });
+  const started = signOuts;
   try {
     const { data, error } = await cloudClient().auth.getSession();
+    if (started !== signOuts) return;
     if (error && isOfflineAuthError(error)) throw error;
     if (!data.session) {
       setStatus({ phase: 'signed-out', busy: false, email: undefined });
@@ -383,7 +399,7 @@ export async function startCloud(): Promise<void> {
     }
     await attach(data.session.user.id, data.session.user.email ?? undefined);
   } catch (err) {
-    failed(err);
+    if (started === signOuts) failed(err);
   }
 }
 
@@ -437,18 +453,36 @@ export async function cloudSignUp(email: string, password: string): Promise<void
 }
 
 export async function cloudSignOut(): Promise<void> {
+  signOuts += 1;
   stopListeners();
   userId = null;
   attached = false;
   base = emptyBase();
   // Sin sesión lo que se borre o importe no se sigue: al volver se suman los dos lados.
   forgetBase();
+  setStatus({
+    phase: 'signed-out',
+    busy: false,
+    email: undefined,
+    lastSyncAt: undefined,
+    message: undefined,
+  });
   try {
-    await cloudClient().auth.signOut();
+    // Solo este dispositivo, y así la sesión se descarta aunque no haya red.
+    await cloudClient().auth.signOut({ scope: 'local' });
   } catch {
-    // Si no hay red, la sesión local se descarta igualmente.
+    // Solo falta avisar al servidor: aquí la sesión ya no está.
   }
-  setStatus({ phase: 'signed-out', busy: false, email: undefined, lastSyncAt: undefined });
+}
+
+export function isSignedIn({ phase }: CloudStatus): boolean {
+  return phase !== 'off' && phase !== 'signed-out';
+}
+
+/** Cierra antes la sesión: si no, el borrado subiría a la nube o la nube lo desharía. */
+export function clearThisDevice(): void {
+  if (isSignedIn(status)) void cloudSignOut();
+  clearAllData();
 }
 
 /** Sin datos en ninguno de los dos lados deja de haber conflicto. */

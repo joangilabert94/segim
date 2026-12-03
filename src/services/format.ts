@@ -118,6 +118,12 @@ export function parseNumber(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Un peso nunca es negativo: la asistencia también se apunta en positivo. */
+export function parseWeight(text: string): number | null {
+  const n = parseNumber(text);
+  return n === null || n < 0 ? null : n;
+}
+
 export interface RepsValue {
   reps: number;
   repsMax?: number;

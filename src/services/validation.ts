@@ -60,7 +60,8 @@ function parsePlannedSet(v: unknown, where: string): PlannedSet {
   if (!isNonNegative(v.reps)) {
     throw new Error(`${where} no tiene repeticiones válidas.`);
   }
-  if (v.weight !== undefined && !isNonNegative(v.weight)) {
+  // Sin exigir que sea positivo: versiones anteriores dejaban guardar pesos negativos.
+  if (v.weight !== undefined && !isFiniteNumber(v.weight)) {
     throw new Error(`${where} tiene un peso no válido.`);
   }
   if (v.repsMax !== undefined && !isNonNegative(v.repsMax)) {
@@ -123,7 +124,7 @@ export function parseRoutine(v: unknown, where = 'Una rutina'): Routine {
 
 function parsePerformedSet(v: unknown, where: string): PerformedSet {
   if (!isObject(v)) throw new Error(`${where} no es una serie válida.`);
-  if (!isNonNegative(v.weight) || !isNonNegative(v.reps)) {
+  if (!isFiniteNumber(v.weight) || !isNonNegative(v.reps)) {
     throw new Error(`${where} no tiene peso/reps válidos.`);
   }
   if (v.repsMax !== undefined && !isNonNegative(v.repsMax)) {

@@ -166,8 +166,9 @@ ejercicios, las sesiones y los ajustes en todos tus dispositivos, con los cambio
   por `user_id` y el **RLS** hace que cada cuenta solo vea lo suyo; se puede consultar con SQL
   desde el panel de Supabase.
 - **Subida por diferencias**: al guardar se suben solo esa rutina, esa sesión o esos ajustes,
-  no la base entera (`src/services/cloud/sync.ts`). Los hijos de una sesión llevan un id que
-  sale de su posición: repetir una subida cortada escribe encima en vez de duplicar.
+  no la base entera (`src/services/cloud/sync.ts`). Los hijos llevan un id estable (las series,
+  uno que sale de su posición): repetir una subida cortada escribe encima en vez de duplicar, y
+  lo que sobra de una rutina se borra al final, así que nunca queda vacía a medias.
 - **Fusión, no sustitución** (`src/services/cloud/merge.ts`): cada dispositivo recuerda la
   huella de lo último que tuvo en común con la nube. Al bajar, lo que solo cambió en un lado se
   queda con ese cambio y, si cambió en los dos, manda el dispositivo. Entrenar con mala
@@ -176,6 +177,7 @@ ejercicios, las sesiones y los ajustes en todos tus dispositivos, con los cambio
   actualiza sin recargar.
 - **Primera vez con datos en los dos lados**: la app pregunta qué se queda (local o nube) en
   vez de mezclar. Sin sesión no se escribe nada en la nube.
+- **Borrar todos los datos** solo vacía el dispositivo y cierra la sesión: la nube no se toca.
 - **Sin la nube configurada**, Ajustes muestra «no configurada» y todo sigue siendo local.
 
 ### Configurarlo
@@ -250,7 +252,7 @@ src/
   views/           # Hoy, Session, History, SessionDetail, Routines, RoutineEditor, Exercises, Settings
   components/      # SeriesRow, ExercisePicker, BottomSheet, ConfirmDialog, RestControls, CloudPanel
   styles/          # tokens, base, componentes
-tests/             # vitest (207 tests)
+tests/             # vitest (254 tests)
 ```
 
 ## Roadmap

@@ -15,7 +15,7 @@ import { upsertRoutine } from '../state';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { BottomSheet } from '../components/BottomSheet';
 import { ExercisePicker } from '../components/ExercisePicker';
-import { fmtReps, fmtWeightInput, parseNumber, parseRepsRange } from '../services/format';
+import { fmtReps, fmtWeightInput, parseNumber, parseRepsRange, parseWeight } from '../services/format';
 import {
   fmtLoadUnit,
   loadFieldLabel,
@@ -282,7 +282,7 @@ export function RoutineEditor({ id }: { id: string }) {
 
   const setPlannedWeight = (di: number, ei: number, si: number, text: string) =>
     patch((r) => {
-      const n = parseNumber(text);
+      const n = parseWeight(text);
       r.days[di].exercises[ei].plannedSets[si].weight = n === null ? undefined : n;
     });
 

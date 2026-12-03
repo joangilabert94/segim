@@ -284,7 +284,7 @@ src/
     tokens.css
     base.css
     components.css
-tests/                     # vitest (239): comparación por id, catálogo, prefill, clonado, stats, nube
+tests/                     # vitest (254): comparación por id, catálogo, prefill, clonado, stats, nube
 README.md
 ```
 
@@ -462,6 +462,13 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **Sin publicar (después de v0.13.2)** — «Borrar todos los datos» vaciaba también la nube: ahora
+  cierra la sesión y solo borra este dispositivo. Si al abrir no se pueden leer los datos
+  locales, no se sincroniza (la descarga borraba del disco lo que aún no se había subido). Los
+  pesos negativos se rechazan al escribirlos, y las copias que ya los traían se pueden restaurar.
+  Subir una rutina escribe primero y borra lo que sobra al final, para que un corte no la deje
+  vacía en los demás dispositivos. Cerrar sesión solo afecta a este dispositivo y funciona sin
+  red (antes cerraba la de todos y, sin red, podía no cerrarse).
 - **v0.13.2** — con mala cobertura, una serie marcada volvía a salir desmarcada: al arrancar se
   subía todo el historial y al final se sustituían los datos locales por los descargados, y lo
   mismo al recibir un aviso de realtime; lo marcado entre medias se perdía. Ahora la nube se

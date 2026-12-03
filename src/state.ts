@@ -118,7 +118,7 @@ export async function loadState(): Promise<void> {
     setState({
       loaded: true,
       loadError:
-        'No se pudieron leer los datos guardados en este dispositivo. Importa una copia desde Ajustes o borra los datos para empezar de cero.',
+        'No se pudieron leer los datos guardados en este dispositivo. Cierra la app y vuelve a abrirla; si se repite, importa una copia desde Ajustes o borra los datos para empezar de cero.',
     });
   }
 }

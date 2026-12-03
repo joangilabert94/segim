@@ -21,6 +21,7 @@ import {
   fmtWeight,
   fmtWeightInput,
   parseRepsFixed,
+  parseWeight,
   parseRepsRange,
   plural,
   todayISO,
@@ -759,6 +760,21 @@ describe('suggestDay', () => {
       makeSession({ id: 'c', date: '2026-09-29', routineId: 'r1', dayId: 'd3' }),
     ];
     expect(suggestDay(routine, tres)?.id).toBe('d1');
+  });
+});
+
+describe('parseWeight', () => {
+  it('lee pesos con coma o punto, y el cero', () => {
+    expect(parseWeight('62,5')).toBe(62.5);
+    expect(parseWeight(' 1.25 ')).toBe(1.25);
+    expect(parseWeight('0')).toBe(0);
+  });
+
+  it('rechaza negativos, vacío y texto', () => {
+    expect(parseWeight('-20')).toBeNull();
+    expect(parseWeight('-')).toBeNull();
+    expect(parseWeight('')).toBeNull();
+    expect(parseWeight('abc')).toBeNull();
   });
 });
 

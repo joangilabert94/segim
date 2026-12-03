@@ -3,7 +3,6 @@ import type { Unit } from '../models';
 import type { BackupFile } from '../services/backup';
 import { buildBackup, downloadBackup, parseBackup } from '../services/backup';
 import {
-  clearAllData,
   getState,
   replaceAll,
   setUnit,
@@ -17,12 +16,14 @@ import type { DarkPaletteId, LightPaletteId } from '../models';
 import { currentTheme } from '../theme';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CloudPanel } from '../components/CloudPanel';
-import { fmtDateTime, fmtWeightInput, parseNumber, plural } from '../services/format';
+import { clearThisDevice, isSignedIn, useCloud } from '../services/cloud/bridge';
+import { fmtWeightInput, parseNumber, plural } from '../services/format';
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 
 export function SettingsView() {
   const s = useStore();
+  const signedIn = isSignedIn(useCloud());
   const fileRef = useRef<HTMLInputElement>(null);
   const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null);
   const [pendingUnit, setPendingUnit] = useState<Unit | null>(null);
@@ -350,11 +351,15 @@ export function SettingsView() {
       <ConfirmDialog
         open={confirmClear}
         title="Borrar todos los datos"
-        message="Se eliminarán todas las rutinas, sesiones y ajustes de este dispositivo. Esta acción no se puede deshacer."
+        message={
+          signedIn
+            ? 'Se eliminarán todas las rutinas, sesiones y ajustes de este dispositivo y se cerrará tu sesión. Lo que ya está en la nube no se borra: vuelve al entrar de nuevo. Lo que aún no se haya subido se pierde.'
+            : 'Se eliminarán todas las rutinas, sesiones y ajustes de este dispositivo. Esta acción no se puede deshacer.'
+        }
         confirmLabel="Borrar todo"
         danger
         onConfirm={() => {
-          clearAllData();
+          clearThisDevice();
           setConfirmClear(false);
           setMessage({ kind: 'ok', text: 'Todos los datos han sido borrados.' });
         }}

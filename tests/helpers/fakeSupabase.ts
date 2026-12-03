@@ -30,6 +30,7 @@ export class FakeSupabase {
     data: { session: { user: { id: 'u1', email: 'yo@example.com' } } },
     error: null,
   };
+  signOutScopes: (string | undefined)[] = [];
   private nextId = 0;
   private realtime = new Set<() => void>();
 
@@ -70,7 +71,14 @@ export class FakeSupabase {
   }
 
   client = {
-    auth: { getSession: async () => this.authResult, signOut: async () => ({ error: null }) },
+    auth: {
+      getSession: async () => this.authResult,
+      signOut: async (options?: { scope?: string }) => {
+        this.signOutScopes.push(options?.scope);
+        this.authResult = { data: { session: null }, error: null };
+        return { error: null };
+      },
+    },
     from: (table: string) => new FakeQuery(this, table),
     channel: () => {
       const callbacks: (() => void)[] = [];

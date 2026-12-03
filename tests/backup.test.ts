@@ -130,6 +130,43 @@ describe('parseBackup — validación', () => {
     expect(parsed.settings.restPresets).toEqual([90, 5, 600, 30]);
   });
 
+  it('una copia con un peso negativo guardado por una versión anterior se puede restaurar', () => {
+    const data = valid();
+    const parsed = parseBackup(
+      JSON.stringify({
+        ...data,
+        routines: [
+          {
+            ...routine,
+            days: [
+              {
+                id: 'd1',
+                name: 'Día 1',
+                exercises: [{ id: 'e1', name: 'Dominadas', plannedSets: [{ weight: -20, reps: 6 }] }],
+              },
+            ],
+          },
+        ],
+        sessions: [
+          {
+            ...session,
+            entries: [{ exerciseName: 'Dominadas', sets: [{ weight: -20, reps: 6, done: true }] }],
+          },
+        ],
+      }),
+    );
+    expect(parsed.routines[0].days[0].exercises[0].plannedSets[0].weight).toBe(-20);
+    expect(parsed.sessions[0].entries[0].sets[0].weight).toBe(-20);
+  });
+
+  it('rechaza un peso que no es un número', () => {
+    const sets = [{ weight: '60', reps: 8, done: true }];
+    const entries = [{ exerciseName: 'Press banca', sets }];
+    expect(() =>
+      parseBackup(JSON.stringify({ ...valid(), sessions: [{ ...session, entries }] })),
+    ).toThrow('peso/reps válidos');
+  });
+
   it('una serie sin done explícito no se considera hecha', () => {
     const parsed = parseBackup(
       JSON.stringify({

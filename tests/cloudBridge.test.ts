@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session } from '../src/models';
+import type { Routine, Session } from '../src/models';
 import { DEFAULT_SETTINGS } from '../src/models';
 import { FakeSupabase } from './helpers/fakeSupabase';
 
@@ -392,5 +392,218 @@ describe('cuentas', () => {
     await settle();
 
     expect(server.rows('sessions').some((row) => row.id === 's1')).toBe(true);
+  });
+});
+
+describe('borrar todos los datos de este dispositivo', () => {
+  it('no toca la nube, y al volver a entrar se recupera', async () => {
+    await linkedWith(workout('s1'), { ...workout('s2'), status: 'completed' });
+    const account = server.authResult;
+    bridge.clearThisDevice();
+    await settle(120_000);
+    expect(state.getState().sessions).toEqual([]);
+    expect(server.rows('sessions')).toHaveLength(2);
+    expect(server.rows('performed_sets')).toHaveLength(6);
+
+    server.authResult = account;
+    void bridge.startCloud();
+    await settle();
+    expect(state.getState().sessions).toHaveLength(2);
+    expect(server.rows('sessions')).toHaveLength(2);
+  });
+
+  it('no vuelve solo al reabrir la app', async () => {
+    await linkedWith(workout());
+    bridge.clearThisDevice();
+    await settle(300);
+    await openApp();
+    void bridge.startCloud();
+    await settle();
+
+    expect(state.getState().sessions).toEqual([]);
+    expect(server.rows('sessions')).toHaveLength(1);
+  });
+
+  it('tampoco si se borra sin red y sin haber llegado a conectar', async () => {
+    await linkedWith(workout());
+    await openApp();
+    server.authResult = { data: { session: null }, error: { offline: true, message: 'sin red' } };
+    void bridge.startCloud();
+    await settle(2_000);
+    bridge.clearThisDevice();
+    await settle(120_000);
+
+    expect(server.signOutScopes).toEqual(['local']);
+    expect(state.getState().sessions).toEqual([]);
+    expect(server.rows('sessions')).toHaveLength(1);
+  });
+
+  it('ni si se borra mientras la app todavía está conectando', async () => {
+    await linkedWith(workout());
+    await openApp();
+    const session = server.authResult;
+    server.client.auth.getSession = () =>
+      new Promise((resolve) => setTimeout(() => resolve(session), 2_000));
+    void bridge.startCloud();
+    await settle(500);
+    bridge.clearThisDevice();
+    await settle(120_000);
+
+    expect(state.getState().sessions).toEqual([]);
+    expect(server.rows('sessions')).toHaveLength(1);
+  });
+
+  it('con una subida en marcha, la nube tampoco pierde nada', async () => {
+    await linkedWith(workout());
+    server.before = () => new Promise((resolve) => setTimeout(resolve, 1_500));
+    mark(0);
+    await settle(2_000);
+    bridge.clearThisDevice();
+    await settle(120_000);
+
+    expect(state.getState().sessions).toEqual([]);
+    expect(cloudMarks()).toHaveLength(3);
+  });
+});
+
+describe('fallo al leer los datos del dispositivo', () => {
+  const openWithReadError = async () => {
+    const idb = await import('idb-keyval');
+    vi.mocked(idb.get).mockRejectedValueOnce(new Error('lectura'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    await openApp();
+    expect(state.getState().loadError).toBeDefined();
+    void bridge.startCloud();
+    await settle(120_000);
+  };
+
+  it('no borra del disco lo que aún no se había subido', async () => {
+    await linkedWith(workout());
+    disk.set('session:nueva', workout('nueva', [true, true, true]));
+    await openWithReadError();
+    expect(disk.has('session:nueva')).toBe(true);
+    expect(server.rows('sessions').map((row) => row.id)).toEqual(['s1']);
+
+    await openApp();
+    void bridge.startCloud();
+    await settle();
+    expect(cloudMarks('nueva')).toEqual([true, true, true]);
+  });
+
+  it('importar una copia entonces no borra de la nube lo que la copia no trae', async () => {
+    await linkedWith(workout('s1'), { ...workout('s2'), status: 'completed' });
+    await openWithReadError();
+    void state.replaceAll({
+      routines: [],
+      exercises: [],
+      sessions: [workout('copia')],
+      settings: DEFAULT_SETTINGS,
+    });
+    void bridge.startCloud();
+    await settle();
+
+    expect(server.rows('sessions').map((row) => row.id).sort()).toEqual(['copia', 's1', 's2']);
+  });
+});
+
+describe('subir una rutina', () => {
+  const exercise = (id: string, sets = 3) => ({
+    id,
+    name: `Ejercicio ${id}`,
+    plannedSets: Array.from({ length: sets }, (_, index) => ({ weight: 50 + index, reps: 8 })),
+  });
+  const routine = (): Routine => ({
+    id: 'r1',
+    name: 'Torso',
+    archived: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    days: [
+      { id: 'd1', name: 'Día 1', exercises: [exercise('x1'), exercise('x2')] },
+      { id: 'd2', name: 'Día 2', exercises: [exercise('x3')] },
+    ],
+  });
+
+  async function linkedWithRoutine(): Promise<void> {
+    disk.set('routines', [routine()]);
+    await linkedWith(workout());
+  }
+
+  const pulled = async () => {
+    const { cloudPull } = await import('../src/services/cloud/sync');
+    return (await cloudPull()).routines;
+  };
+  const shape = (list: Routine[]) =>
+    list.map((item) =>
+      item.days.map((day) => [day.id, day.exercises.map((ex) => [ex.id, ex.plannedSets.length])]),
+    );
+
+  it('cortada en cualquier punto, otro dispositivo nunca la baja sin días, ejercicios ni series', async () => {
+    let finished = false;
+    for (let allowed = 0; !finished; allowed += 1) {
+      server = new FakeSupabase();
+      disk.clear();
+      await linkedWithRoutine();
+      let writes = 0;
+      let cut = false;
+      server.before = ({ op }) => {
+        if (op !== 'select') writes += 1;
+        if (writes > allowed) cut = true;
+        if (cut) throw new Error('sin red');
+      };
+      state.patchRoutine('r1', (draft) => {
+        draft.name = 'Torso A';
+        draft.days[0].exercises[0].plannedSets[0].weight = 99;
+      });
+      await settle(3_000);
+      finished = !cut;
+      server.before = () => undefined;
+      vi.clearAllTimers();
+
+      expect(shape(await pulled()), `corte tras ${allowed} escrituras`).toEqual(shape([routine()]));
+    }
+  });
+
+  it('los cambios de estructura llegan enteros a la nube', async () => {
+    await linkedWithRoutine();
+    state.patchRoutine('r1', (draft) => {
+      const [moved] = draft.days[1].exercises.splice(0, 1);
+      draft.days[0].exercises = [moved, draft.days[0].exercises[1]];
+      draft.days[0].exercises[1].plannedSets.splice(0, 2);
+      draft.days[1] = { id: 'd3', name: 'Día nuevo', exercises: [exercise('x4', 2)] };
+    });
+    await settle();
+
+    expect(shape(await pulled())).toEqual([
+      [
+        ['d1', [['x3', 3], ['x2', 1]]],
+        ['d3', [['x4', 2]]],
+      ],
+    ]);
+    expect(server.rows('routine_days')).toHaveLength(2);
+    expect(server.rows('routine_exercises')).toHaveLength(3);
+    expect(server.rows('planned_sets')).toHaveLength(6);
+  });
+
+  it('no duplica las series que subió una versión anterior', async () => {
+    await linkedWithRoutine();
+    server.rows('planned_sets').forEach((row, index) => {
+      row.id = `vieja${index}`;
+    });
+    state.patchRoutine('r1', (draft) => {
+      draft.days[0].exercises[0].plannedSets[0].weight = 99;
+    });
+    await settle();
+
+    expect(server.rows('planned_sets')).toHaveLength(9);
+    expect((await pulled())[0].days[0].exercises[0].plannedSets[0].weight).toBe(99);
+  });
+
+  it('no se queda con el día de otra rutina que comparta id', async () => {
+    await linkedWithRoutine();
+    state.upsertRoutine({ ...routine(), id: 'r2', name: 'Variante importada' });
+    await settle(3_000);
+
+    expect(server.rows('routine_days').map((row) => row.routine_id)).toEqual(['r1', 'r1']);
   });
 });

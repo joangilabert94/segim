@@ -7,6 +7,7 @@ import {
   fmtWeightInput,
   parseNumber,
   parseRepsFixed,
+  parseWeight,
 } from '../services/format';
 import {
   compareLoad,
@@ -68,7 +69,7 @@ export function SeriesRow({
   );
 
   const commitWeight = (text: string) => {
-    const n = parseNumber(text);
+    const n = parseWeight(text);
     if (n !== null && n !== performed.weight) onPatch({ weight: n });
   };
   const commitReps = (text: string) => {
@@ -138,7 +139,7 @@ export function SeriesRow({
                 onInput={(e) => setWeightText(e.currentTarget.value)}
                 onChange={(e) => commitWeight(e.currentTarget.value)}
                 onBlur={(e) => {
-                  const n = parseNumber(e.currentTarget.value);
+                  const n = parseWeight(e.currentTarget.value);
                   if (n === null) setWeightText(fmtWeightInput(performed.weight));
                   else commitWeight(e.currentTarget.value);
                 }}

@@ -79,37 +79,102 @@ export async function cloudPull(): Promise<RemoteData> {
   };
 }
 
+// Cada id ocupa unos 40 caracteres en la URL, y las muy largas se rechazan.
+const IDS_PER_REQUEST = 100;
+
+interface ChildTable {
+  table: string;
+  parentColumn: string;
+  what: string;
+}
+
+async function childIds(
+  { table, parentColumn, what }: ChildTable,
+  parents: string[],
+  userId: string,
+): Promise<string[]> {
+  if (parents.length === 0) return [];
+  const result = await cloudClient()
+    .from(table)
+    .select('id')
+    .in(parentColumn, parents)
+    .eq('user_id', userId);
+  return rows<{ id: string }>(result, what).map((row) => row.id);
+}
+
+/** Guarda las filas de esos padres y devuelve los ids que sobran, todavía sin borrar. */
+async function saveChildren(
+  child: ChildTable,
+  parents: string[],
+  items: { id: string }[],
+  userId: string,
+): Promise<string[]> {
+  const existing = new Set(await childIds(child, parents, userId));
+  const known = items.filter((item) => existing.has(item.id));
+  // Con upsert, un id repetido en otra rutina (un fichero editado a mano) se la llevaría.
+  const fresh = items.filter((item) => !existing.has(item.id));
+  const table = () => cloudClient().from(child.table);
+  if (known.length > 0) {
+    fail((await table().upsert(known, { onConflict: 'user_id,id' })).error, child.what);
+  }
+  if (fresh.length > 0) fail((await table().insert(fresh)).error, child.what);
+
+  const keep = new Set(items.map((item) => item.id));
+  return [...existing].filter((id) => !keep.has(id));
+}
+
+async function deleteChildren(child: ChildTable, ids: string[], userId: string): Promise<void> {
+  for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
+    const batch = ids.slice(i, i + IDS_PER_REQUEST);
+    const result = await cloudClient().from(child.table).delete().in('id', batch).eq('user_id', userId);
+    fail(result.error, child.what);
+  }
+}
+
+const DAYS: ChildTable = {
+  table: 'routine_days',
+  parentColumn: 'routine_id',
+  what: 'guardar los días',
+};
+const ROUTINE_EXERCISES: ChildTable = {
+  table: 'routine_exercises',
+  parentColumn: 'day_id',
+  what: 'guardar los ejercicios de la rutina',
+};
+const PLANNED_SETS: ChildTable = {
+  table: 'planned_sets',
+  parentColumn: 'routine_exercise_id',
+  what: 'guardar las series planeadas',
+};
+
 /**
- * Guarda una rutina entera. Los hijos (días, ejercicios y series) se reescriben completos:
- * es más simple que calcular diferencias y en la app no tienen id propio que conservar.
+ * Primero se escribe todo y al final se borra lo que sobra: si la subida se corta a medias, otro
+ * dispositivo puede bajar algo de más, pero nunca una rutina vacía.
  */
 export async function cloudPushRoutine(routine: Routine, userId: string): Promise<void> {
-  const c = cloudClient();
   const payload = routineToRows(routine, userId);
+  const dayIds = payload.days.map((day) => day.id);
+  const exerciseIds = payload.exercises.map((exercise) => exercise.id);
+  const sets = payload.sets.map((set) => ({
+    ...set,
+    id: stableUuid(`${set.routine_exercise_id}/${set.position}`),
+  }));
 
-  const saved = await c.from('routines').upsert(payload.routine, { onConflict: 'user_id,id' });
-  fail(saved.error, 'guardar la rutina');
+  fail(
+    (await cloudClient().from('routines').upsert(payload.routine, { onConflict: 'user_id,id' }))
+      .error,
+    'guardar la rutina',
+  );
 
-  // El borrado de los días arrastra en cascada sus ejercicios y series planificadas.
-  const cleared = await c
-    .from('routine_days')
-    .delete()
-    .eq('routine_id', routine.id)
-    .eq('user_id', userId);
-  fail(cleared.error, 'guardar los días');
+  const spareDays = await saveChildren(DAYS, [routine.id], payload.days, userId);
+  // Los días que sobran también: de ellos puede venir un ejercicio cambiado de día.
+  const allDays = [...dayIds, ...spareDays];
+  const spareExercises = await saveChildren(ROUTINE_EXERCISES, allDays, payload.exercises, userId);
+  const spareSets = await saveChildren(PLANNED_SETS, exerciseIds, sets, userId);
 
-  if (payload.days.length > 0) {
-    fail((await c.from('routine_days').insert(payload.days)).error, 'guardar los días');
-  }
-  if (payload.exercises.length > 0) {
-    fail(
-      (await c.from('routine_exercises').insert(payload.exercises)).error,
-      'guardar los ejercicios de la rutina',
-    );
-  }
-  if (payload.sets.length > 0) {
-    fail((await c.from('planned_sets').insert(payload.sets)).error, 'guardar las series planeadas');
-  }
+  await deleteChildren(PLANNED_SETS, spareSets, userId);
+  await deleteChildren(ROUTINE_EXERCISES, spareExercises, userId);
+  await deleteChildren(DAYS, spareDays, userId);
 }
 
 export async function cloudDeleteRoutines(ids: string[], userId: string): Promise<void> {
