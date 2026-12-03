@@ -462,7 +462,7 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
-- **Sin publicar (después de v0.13.2)** — «Borrar todos los datos» vaciaba también la nube: ahora
+- **v0.13.3** — «Borrar todos los datos» vaciaba también la nube: ahora
   cierra la sesión y solo borra este dispositivo. Si al abrir no se pueden leer los datos
   locales, no se sincroniza (la descarga borraba del disco lo que aún no se había subido). Los
   pesos negativos se rechazan al escribirlos, y las copias que ya los traían se pueden restaurar.
