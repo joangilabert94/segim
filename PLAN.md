@@ -462,9 +462,9 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
-- **Sin publicar (después de v0.13.5)** — Las paletas se guardan en la nube junto al tema
-  (columnas `light_palette` y `dark_palette` de `settings`, `0003_paletas.sql`: **hay que
-  ejecutarla antes de publicar**). Llevan huella propia en la base de sincronización, para que
+- **v0.13.6** — Las paletas se guardan en la nube junto al tema
+  (columnas `light_palette` y `dark_palette` de `settings`, `0003_paletas.sql`, que hay que
+  ejecutar antes de desplegar esta versión). Llevan huella propia en la base de sincronización, para que
   actualizar la app no haga pasar por cambio local el resto de los ajustes. Al actualizar, quien
   nunca tocó las paletas adopta las que ya haya en la nube; quien las eligió, sube las suyas.
 - **v0.13.5** — Si al abrir no se podían leer los datos del
