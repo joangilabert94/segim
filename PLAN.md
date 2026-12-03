@@ -284,7 +284,7 @@ src/
     tokens.css
     base.css
     components.css
-tests/                     # vitest (254): comparación por id, catálogo, prefill, clonado, stats, nube
+tests/                     # vitest (260): comparación por id, catálogo, prefill, clonado, stats, nube
 README.md
 ```
 
@@ -462,6 +462,12 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **Sin publicar (después de v0.13.3)** — «Subir los de este dispositivo» se atascaba si en la
+  nube sobraba un ejercicio en uso, y dejaba filas viejas con más de 1000. Los borrados grandes
+  van por tandas para no pasar del tamaño máximo de la URL. Importar una rutina con un ejercicio
+  que el fichero no trae ya no atasca la sincronización. Vaciar un descanso conserva el valor
+  (antes pasaba a 5 s). Política de privacidad corregida: acceso del administrador a lo
+  sincronizado, datos de la cuenta, peso corporal y contenido de localStorage.
 - **v0.13.3** — «Borrar todos los datos» vaciaba también la nube: ahora
   cierra la sesión y solo borra este dispositivo. Si al abrir no se pueden leer los datos
   locales, no se sincroniza (la descarga borraba del disco lo que aún no se había subido). Los

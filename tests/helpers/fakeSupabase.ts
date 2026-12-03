@@ -14,6 +14,8 @@ const FOREIGN_KEYS: Record<string, [column: string, parent: string]> = {
 };
 
 const MAX_ROWS = 1000;
+// Unos 8 KB de URL: de ahí en adelante el servidor rechaza la petición.
+const MAX_IDS_IN_URL = 200;
 
 export interface FakeRequest {
   table: string;
@@ -101,6 +103,7 @@ export class FakeSupabase {
 
   run(query: FakeQuery): { data: unknown; error: { message: string } | null; count?: number } {
     const match = (row: Row) => query.filters.every((filter) => filter(row));
+    if (query.idsInUrl > MAX_IDS_IN_URL) return { data: null, error: { message: 'URI Too Long' } };
     if (query.op === 'select') {
       const found = structuredClone(this.rows(query.table).filter(match));
       const [from, to] = query.window ?? [0, Infinity];
@@ -136,6 +139,7 @@ class FakeQuery {
   payload: Row[] = [];
   filters: ((row: Row) => boolean)[] = [];
   window: [number, number] | null = null;
+  idsInUrl = 0;
 
   constructor(
     private server: FakeSupabase,
@@ -164,6 +168,7 @@ class FakeQuery {
     return this;
   }
   in(column: string, values: unknown[]): this {
+    this.idsInUrl += values.length;
     this.filters.push((row) => values.includes(row[column]));
     return this;
   }

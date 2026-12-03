@@ -100,7 +100,7 @@
     <main>
       <header>
         <h1>Política de privacidad de Segim</h1>
-        <p class="meta">Última actualización: 23 de noviembre de 2026</p>
+        <p class="meta">Última actualización: 3 de diciembre de 2026</p>
       </header>
 
       <p>
@@ -117,10 +117,13 @@
           </li>
           <li>No se usan analíticas, publicidad, ni rastreadores de terceros.</li>
           <li>
-            Si inicias sesión, tus datos se guardan en una base de datos de Supabase y solo tu
-            cuenta puede leerlos.
+            Si inicias sesión, tus datos se guardan en una base de datos de Supabase y ninguna
+            otra cuenta puede leerlos.
           </li>
-          <li>El desarrollador no puede acceder a tus datos en ningún caso.</li>
+          <li>
+            El desarrollador no recibe los datos que solo están en tu dispositivo. A los que
+            sincronizas podría acceder, porque administra esa base de datos (apartado 4).
+          </li>
         </ul>
       </div>
 
@@ -137,19 +140,23 @@
         Solo los que tú introduces para usar la app: nombre y configuración de tus rutinas,
         catálogo de ejercicios, días de entrenamiento, series planificadas y realizadas
         (peso, repeticiones, notas, fechas y estado de la sesión) y tus ajustes (unidad de
-        peso, descansos, rutina activa y tema visual).
+        peso, descansos, rutina activa, incremento de la progresión, tema visual y, si lo
+        indicas, tu peso corporal).
       </p>
       <p>
-        No se recogen datos de identificación personal, ubicación, contactos, cámara,
-        micrófono ni datos de salud más allá de los que tú escribes en tus entrenamientos.
+        Si usas una cuenta, también tu correo y tu contraseña; de la contraseña, Supabase guarda
+        una huella (<em>hash</em>), no el texto. Sin cuenta no se recoge ningún dato de identificación personal. En
+        ningún caso se accede a la ubicación, los contactos, la cámara o el micrófono, ni a más
+        datos de salud que los que tú escribes.
       </p>
 
       <h2>3. Dónde se guardan</h2>
       <p>
         En el almacenamiento local del navegador del dispositivo (<em>IndexedDB</em>), dentro
-        del propio sitio. Esa información no se envía a ningún servidor del desarrollador. El
-        navegador también guarda en <em>localStorage</em> únicamente tu preferencia de tema
-        claro u oscuro.
+        del propio sitio. Sin iniciar sesión, esa información no se envía a ningún servidor. El
+        navegador también guarda en <em>localStorage</em> tu preferencia de tema y paleta de
+        color y, si usas una cuenta, la sesión iniciada (con tu correo), el identificador de tu
+        cuenta y unas huellas de lo último sincronizado, que no contienen tus datos.
       </p>
       <p>
         Como consecuencia, si borras los datos del navegador, usas el modo privado o
@@ -178,6 +185,10 @@
           permite saltarse el RLS: quién puede leer cada fila lo decide tu sesión.
         </li>
         <li>
+          El desarrollador administra el proyecto de Supabase, así que técnicamente puede acceder
+          a los datos sincronizados y al correo de las cuentas.
+        </li>
+        <li>
           Supabase actúa como encargado del tratamiento (alojamiento de la base de datos y del
           servicio de autenticación). No se envían datos a ningún otro tercero, ni analíticas,
           ni publicidad.
@@ -192,16 +203,18 @@
         los ficheros del propio sitio y comprueba si hay una versión nueva.
       </p>
 
-      <h2>5. Conservación y eliminación</h2>      <h2>6. Conservación y eliminación</h2>
+      <h2>5. Conservación y eliminación</h2>
       <ul>
         <li>
           Los datos locales permanecen en tu dispositivo hasta que los borras. En
-          <em>Ajustes → Borrar todos los datos</em> se eliminan de este dispositivo; también
-          puedes exportarlos antes como JSON.
+          <em>Ajustes → Borrar todos los datos</em> se eliminan de este dispositivo y se cierra
+          la sesión, sin borrar lo que haya en la nube; también puedes exportarlos antes como
+          JSON.
         </li>
         <li>
-          Los datos sincronizados se conservan en tu cuenta de Supabase hasta que los borras
-          desde la app o pides la eliminación de la cuenta.
+          Los datos sincronizados se conservan en tu cuenta de Supabase hasta que, con la sesión
+          iniciada, borras esas rutinas, ejercicios o sesiones en la app, o pides la eliminación
+          de la cuenta.
         </li>
         <li>
           Al cerrar sesión, la aplicación deja de enviar cambios; lo que ya estaba en la nube
@@ -230,8 +243,8 @@
 
       <h2>8. Menores</h2>
       <p>
-        La aplicación no está dirigida a menores de 14 años y no recoge datos personales de
-        forma consciente.
+        La aplicación no está dirigida a menores de 14 años y no recoge sus datos de forma
+        consciente.
       </p>
 
       <h2>9. Cambios en esta política</h2>

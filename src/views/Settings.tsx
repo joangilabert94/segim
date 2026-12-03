@@ -83,9 +83,12 @@ export function SettingsView() {
     setPendingBackup(null);
   };
 
-  const setPreset = (index: number, text: string) => {
-    const n = Number(text.replace(',', '.'));
-    if (!Number.isFinite(n)) return;
+  const setPreset = (index: number, input: HTMLInputElement) => {
+    const n = parseNumber(input.value);
+    if (n === null) {
+      input.value = String(s.settings.restPresets[index]);
+      return;
+    }
     const presets = [...s.settings.restPresets];
     presets[index] = Math.min(600, Math.max(5, Math.round(n)));
     updateSettings({ restPresets: presets });
@@ -156,7 +159,7 @@ export function SettingsView() {
               inputMode="numeric"
               value={String(seconds)}
               aria-label={`Descanso ${i + 1} en segundos`}
-              onChange={(e) => setPreset(i, e.currentTarget.value)}
+              onChange={(e) => setPreset(i, e.currentTarget)}
             />
           ))}
         </div>

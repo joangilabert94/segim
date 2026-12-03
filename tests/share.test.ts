@@ -224,6 +224,30 @@ describe('mergeRoutines', () => {
     expect(res.routines[0].days[0].exercises[0].exerciseId).toBe('e-press');
   });
 
+  it('un ejercicio que el fichero no trae se vincula por nombre o queda sin vínculo', () => {
+    const rota = makeRoutine({
+      days: [
+        {
+          id: 'd1',
+          name: 'Día 1',
+          exercises: [
+            { id: 're1', exerciseId: 'fantasma-1', name: 'press BANCA', plannedSets: [{ reps: 8 }] },
+            { id: 're2', exerciseId: 'fantasma-2', name: 'Remo', plannedSets: [{ reps: 8 }] },
+          ],
+        },
+      ],
+    });
+    const session = makeSession({
+      entries: [{ exerciseId: 'fantasma-2', exerciseName: 'Remo', sets: [] }],
+    });
+    const file = { ...buildRoutinesFile([rota], []), sessions: [session] };
+    const res = mergeRoutines([], CATALOGO, file);
+
+    const ids = res.routines[0].days[0].exercises.map((e) => e.exerciseId);
+    expect(ids).toEqual(['e-press', undefined]);
+    expect(res.sessions[0].entries[0].exerciseId).toBeUndefined();
+  });
+
   it('suma sin tocar las rutinas existentes', () => {
     const local = [makeRoutine({ id: 'r-local', name: 'Local' })];
     const otra = makeRoutine({ id: 'r-otra', name: 'Legs' });
@@ -246,6 +270,20 @@ describe('mergeRoutines con sesiones', () => {
     expect(res.sessionsAdded).toBe(1);
     expect(res.sessions[0]?.entries[0]?.exerciseId).toBe('e-local');
     expect(res.sessions[0]?.entries[0]?.exerciseName).toBe('Press banca');
+  });
+
+  it('vincula por id una sesión que guarda un nombre anterior del ejercicio', () => {
+    const localCatalog: Exercise[] = [
+      { id: 'e-local', name: 'Press banca', createdAt: '2026-01-01T00:00:00.000Z' },
+    ];
+    const session = makeSession({
+      entries: [{ exerciseId: 'e-press', exerciseName: 'Press plano', sets: [] }],
+    });
+    const file = buildRoutinesFile([makeRoutine()], CATALOGO, new Date(), [session]);
+    const res = mergeRoutines([], localCatalog, file);
+
+    expect(res.sessions[0].entries[0].exerciseId).toBe('e-local');
+    expect(res.sessions[0].entries[0].exerciseName).toBe('Press plano');
   });
 
   it('no duplica las sesiones que ya existen por id', () => {

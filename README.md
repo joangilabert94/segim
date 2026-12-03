@@ -252,7 +252,7 @@ src/
   views/           # Hoy, Session, History, SessionDetail, Routines, RoutineEditor, Exercises, Settings
   components/      # SeriesRow, ExercisePicker, BottomSheet, ConfirmDialog, RestControls, CloudPanel
   styles/          # tokens, base, componentes
-tests/             # vitest (254 tests)
+tests/             # vitest (260 tests)
 ```
 
 ## Roadmap

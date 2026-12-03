@@ -1,6 +1,6 @@
 import type { Exercise, Routine, Session } from '../models';
 import { BACKUP_APP_ID } from './backup';
-import { findExercise } from './catalog';
+import { findExercise, repairExerciseLinks } from './catalog';
 import { parseExercise, parseRoutine, parseSession } from './validation';
 
 // Estable a propósito, no el nombre visible de la app.
@@ -187,9 +187,13 @@ export function mergeRoutines(
     exercisesAdded++;
   }
 
+  const relink = <T extends { exerciseId?: string }>(entry: T): T => {
+    const mapped = entry.exerciseId && idMap.get(entry.exerciseId);
+    return mapped && mapped !== entry.exerciseId ? { ...entry, exerciseId: mapped } : entry;
+  };
+
   const existing = new Set(localRoutines.map((r) => r.id));
-  const routines = [...localRoutines];
-  let added = 0;
+  const newRoutines: Routine[] = [];
   let skipped = 0;
 
   for (const routine of file.routines) {
@@ -197,45 +201,32 @@ export function mergeRoutines(
       skipped++;
       continue;
     }
-    routines.push({
+    newRoutines.push({
       ...routine,
-      days: routine.days.map((day) => ({
-        ...day,
-        exercises: day.exercises.map((entry) => {
-          if (entry.exerciseId) {
-            const mapped = idMap.get(entry.exerciseId);
-            return mapped && mapped !== entry.exerciseId
-              ? { ...entry, exerciseId: mapped }
-              : entry;
-          }
-          const match = findExercise(exercises, entry.name);
-          return match ? { ...entry, exerciseId: match.id } : entry;
-        }),
-      })),
+      days: routine.days.map((day) => ({ ...day, exercises: day.exercises.map(relink) })),
     });
     existing.add(routine.id);
-    added++;
   }
 
   // Reimportar no duplica el historial: se descarta la sesión cuyo id ya existe.
   const sessionIds = new Set(localSessions.map((s) => s.id));
-  const sessions = [...localSessions];
-  let sessionsAdded = 0;
+  const newSessions: Session[] = [];
   for (const session of file.sessions ?? []) {
     if (sessionIds.has(session.id)) continue;
-    sessions.push({
-      ...session,
-      entries: session.entries.map((entry) => {
-        if (!entry.exerciseId) return entry;
-        const mapped = idMap.get(entry.exerciseId);
-        return mapped && mapped !== entry.exerciseId
-          ? { ...entry, exerciseId: mapped }
-          : entry;
-      }),
-    });
+    newSessions.push({ ...session, entries: session.entries.map(relink) });
     sessionIds.add(session.id);
-    sessionsAdded++;
   }
 
-  return { routines, exercises, sessions, added, skipped, exercisesAdded, sessionsAdded };
+  // Un ejercicio que el fichero usa pero no trae se vincula por nombre o se queda sin vínculo: la
+  // nube rechaza los que apuntan a un ejercicio que no existe.
+  const linked = repairExerciseLinks(newRoutines, newSessions, exercises);
+  return {
+    routines: [...localRoutines, ...linked.routines],
+    exercises,
+    sessions: [...localSessions, ...linked.sessions],
+    added: newRoutines.length,
+    skipped,
+    exercisesAdded,
+    sessionsAdded: newSessions.length,
+  };
 }

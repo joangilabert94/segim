@@ -607,3 +607,116 @@ describe('subir una rutina', () => {
     expect(server.rows('routine_days').map((row) => row.routine_id)).toEqual(['r1', 'r1']);
   });
 });
+
+describe('limpiar la nube', () => {
+  const done = (id: string): Session => ({ ...workout(id), status: 'completed' });
+  const oldSession = (id: string) => ({
+    id,
+    user_id: 'u1',
+    date: '2026-01-01',
+    day_name: 'Vieja',
+    status: 'completed',
+  });
+
+  async function chooseLocal(): Promise<void> {
+    disk.set('session:s1', workout());
+    disk.set('settings', DEFAULT_SETTINGS);
+    await openApp();
+    void bridge.startCloud();
+    await settle();
+    void bridge.resolveCloudChoice('local');
+    await settle(120_000);
+  }
+
+  it('al subir los de este dispositivo no queda nada viejo, aunque haya más de 1000 sesiones', async () => {
+    for (let i = 0; i < 1_200; i += 1) server.rows('sessions').push(oldSession(`h${i}`));
+    await chooseLocal();
+
+    expect(server.rows('sessions').map((row) => row.id)).toEqual(['s1']);
+  });
+
+  it('ni se atasca con ejercicios que usan las rutinas y sesiones que sobran', async () => {
+    server.rows('exercises').push({ id: 'ex', user_id: 'u1', name: 'Remo', created_at: '2026-01-01' });
+    server.rows('sessions').push(oldSession('h'));
+    server.rows('session_entries').push({
+      id: 'e',
+      user_id: 'u1',
+      session_id: 'h',
+      exercise_id: 'ex',
+      exercise_name: 'Remo',
+      position: 0,
+    });
+    server.rows('routines').push({ id: 'r', user_id: 'u1', name: 'Vieja', archived: false });
+    server.rows('routine_days').push({ id: 'd', user_id: 'u1', routine_id: 'r', name: 'D', position: 0 });
+    server.rows('routine_exercises').push({
+      id: 'x',
+      user_id: 'u1',
+      day_id: 'd',
+      exercise_id: 'ex',
+      name: 'Remo',
+      position: 0,
+    });
+    await chooseLocal();
+    mark(0);
+    await settle();
+
+    expect(server.rows('exercises')).toEqual([]);
+    expect(server.rows('routines')).toEqual([]);
+    expect(cloudMarks()).toEqual([true, false, false]);
+  });
+
+  it('borrar muchas sesiones de golpe no pasa del tamaño máximo de la petición', async () => {
+    await linkedWith(workout(), ...Array.from({ length: 450 }, (_, index) => done(`h${index}`)));
+    for (let i = 0; i < 450; i += 1) state.deleteSession(`h${i}`);
+    await settle(120_000);
+
+    expect(server.rows('sessions').map((row) => row.id)).toEqual(['s1']);
+  });
+});
+
+describe('importar rutinas', () => {
+  it('un ejercicio que el fichero no trae no atasca la sincronización', async () => {
+    await linkedWith(workout());
+    state.importRoutines(
+      JSON.stringify({
+        kind: 'gymrutinas-routines',
+        version: 1,
+        exercises: [],
+        routines: [
+          {
+            id: 'r',
+            name: 'Espalda',
+            days: [
+              {
+                id: 'd',
+                name: 'Día 1',
+                exercises: [
+                  { id: 'x', exerciseId: 'fantasma', name: 'Remo', plannedSets: [{ reps: 8 }] },
+                ],
+              },
+            ],
+          },
+        ],
+        sessions: [
+          {
+            ...workout('importada', [true]),
+            status: 'completed',
+            entries: [
+              {
+                exerciseId: 'fantasma',
+                exerciseName: 'Remo',
+                sets: [{ weight: 40, reps: 8, done: true }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    mark(0);
+    await settle();
+
+    expect(server.rows('routine_exercises').map((row) => row.name)).toEqual(['Remo']);
+    expect(cloudMarks('importada')).toEqual([true]);
+    expect(cloudMarks()).toEqual([true, false, false]);
+  });
+});

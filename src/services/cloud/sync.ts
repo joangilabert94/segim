@@ -39,12 +39,12 @@ const PAGE_SIZE = 1_000;
 
 // PostgREST corta cada respuesta (1000 filas por defecto) sin dar error: sin paginar, a un
 // historial largo le faltarían series.
-async function readAll<T>(table: string, what: string): Promise<T[]> {
+async function readAll<T>(table: string, what: string, columns = '*'): Promise<T[]> {
   const all: T[] = [];
   for (;;) {
     const result = await cloudClient()
       .from(table)
-      .select('*', { count: 'exact' })
+      .select(columns, { count: 'exact' })
       .order('id')
       .range(all.length, all.length + PAGE_SIZE - 1);
     const page = rows<T>(result, what);
@@ -81,6 +81,19 @@ export async function cloudPull(): Promise<RemoteData> {
 
 // Cada id ocupa unos 40 caracteres en la URL, y las muy largas se rechazan.
 const IDS_PER_REQUEST = 100;
+
+async function deleteRows(
+  table: string,
+  ids: string[],
+  userId: string,
+  what: string,
+): Promise<void> {
+  for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
+    const batch = ids.slice(i, i + IDS_PER_REQUEST);
+    const result = await cloudClient().from(table).delete().in('id', batch).eq('user_id', userId);
+    fail(result.error, what);
+  }
+}
 
 interface ChildTable {
   table: string;
@@ -121,14 +134,6 @@ async function saveChildren(
 
   const keep = new Set(items.map((item) => item.id));
   return [...existing].filter((id) => !keep.has(id));
-}
-
-async function deleteChildren(child: ChildTable, ids: string[], userId: string): Promise<void> {
-  for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
-    const batch = ids.slice(i, i + IDS_PER_REQUEST);
-    const result = await cloudClient().from(child.table).delete().in('id', batch).eq('user_id', userId);
-    fail(result.error, child.what);
-  }
 }
 
 const DAYS: ChildTable = {
@@ -172,17 +177,13 @@ export async function cloudPushRoutine(routine: Routine, userId: string): Promis
   const spareExercises = await saveChildren(ROUTINE_EXERCISES, allDays, payload.exercises, userId);
   const spareSets = await saveChildren(PLANNED_SETS, exerciseIds, sets, userId);
 
-  await deleteChildren(PLANNED_SETS, spareSets, userId);
-  await deleteChildren(ROUTINE_EXERCISES, spareExercises, userId);
-  await deleteChildren(DAYS, spareDays, userId);
+  await deleteRows(PLANNED_SETS.table, spareSets, userId, PLANNED_SETS.what);
+  await deleteRows(ROUTINE_EXERCISES.table, spareExercises, userId, ROUTINE_EXERCISES.what);
+  await deleteRows(DAYS.table, spareDays, userId, DAYS.what);
 }
 
 export async function cloudDeleteRoutines(ids: string[], userId: string): Promise<void> {
-  if (ids.length === 0) return;
-  fail(
-    (await cloudClient().from('routines').delete().in('id', ids).eq('user_id', userId)).error,
-    'borrar las rutinas',
-  );
+  await deleteRows('routines', ids, userId, 'borrar las rutinas');
 }
 
 /**
@@ -236,11 +237,7 @@ export async function cloudPushSession(session: Session, userId: string): Promis
 }
 
 export async function cloudDeleteSessions(ids: string[], userId: string): Promise<void> {
-  if (ids.length === 0) return;
-  fail(
-    (await cloudClient().from('sessions').delete().in('id', ids).eq('user_id', userId)).error,
-    'borrar las sesiones',
-  );
+  await deleteRows('sessions', ids, userId, 'borrar las sesiones');
 }
 
 export async function cloudPushExercises(list: Exercise[], userId: string): Promise<void> {
@@ -253,11 +250,7 @@ export async function cloudPushExercises(list: Exercise[], userId: string): Prom
 }
 
 export async function cloudDeleteExercises(ids: string[], userId: string): Promise<void> {
-  if (ids.length === 0) return;
-  fail(
-    (await cloudClient().from('exercises').delete().in('id', ids).eq('user_id', userId)).error,
-    'borrar ejercicios del catálogo',
-  );
+  await deleteRows('exercises', ids, userId, 'borrar ejercicios del catálogo');
 }
 
 export async function cloudPushSettings(settings: Settings, userId: string): Promise<void> {
@@ -271,18 +264,10 @@ export async function cloudPushSettings(settings: Settings, userId: string): Pro
   );
 }
 
-async function remoteIds(table: string, userId: string): Promise<string[]> {
-  const result = await cloudClient().from(table).select('id').eq('user_id', userId);
-  return rows<{ id: string }>(result, `leer ${table}`).map((row) => row.id);
-}
-
 async function prune(table: string, keep: Set<string>, userId: string): Promise<void> {
-  const stale = (await remoteIds(table, userId)).filter((id) => !keep.has(id));
-  if (stale.length === 0) return;
-  fail(
-    (await cloudClient().from(table).delete().in('id', stale).eq('user_id', userId)).error,
-    `limpiar ${table}`,
-  );
+  const remote = await readAll<{ id: string }>(table, `leer ${table}`, 'id');
+  const stale = remote.map((row) => row.id).filter((id) => !keep.has(id));
+  await deleteRows(table, stale, userId, `limpiar ${table}`);
 }
 
 /** Sube el estado completo. Se usa al conectar y al resolver el primer conflicto. */
@@ -294,10 +279,10 @@ export async function cloudPushAll(
   for (const routine of data.routines) await cloudPushRoutine(routine, userId);
   for (const session of data.sessions) await cloudPushSession(session, userId);
 
-  // Al final, para no borrar una fila que todavía referencia una rutina recién subida.
-  await prune('exercises', new Set(data.exercises.map((e) => e.id)), userId);
   await prune('routines', new Set(data.routines.map((r) => r.id)), userId);
   await prune('sessions', new Set(data.sessions.map((s) => s.id)), userId);
+  // Al final: mientras una fila lo referencie, Postgres rechaza borrar un ejercicio.
+  await prune('exercises', new Set(data.exercises.map((e) => e.id)), userId);
 
   await cloudPushSettings(data.settings, userId);
 }
