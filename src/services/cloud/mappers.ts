@@ -9,6 +9,7 @@ import type {
   Settings,
 } from '../../models';
 import { DEFAULT_SETTINGS } from '../../models';
+import { normalizeDarkPalette, normalizeLightPalette } from '../palette';
 
 // Filas tal y como las devuelve o espera PostgREST. `numeric` puede llegar como número o
 // como texto según la columna, así que se normaliza al leer.
@@ -101,9 +102,16 @@ export interface SettingsRow {
   rest_presets: number[] | string | null;
   active_routine_id: string | null;
   theme: Settings['theme'];
+  // Sin valor mientras ningún dispositivo las haya subido.
+  light_palette?: string | null;
+  dark_palette?: string | null;
   progression_increment: number | string;
   bodyweight: number | string | null;
 }
+
+/** Los ajustes de la nube: sin paletas mientras ningún dispositivo las haya subido. */
+export type RemoteSettings = Omit<Settings, 'lightPalette' | 'darkPalette'> &
+  Partial<Pick<Settings, 'lightPalette' | 'darkPalette'>>;
 
 const num = (value: unknown): number | undefined => {
   if (value === null || value === undefined || value === '') return undefined;
@@ -396,33 +404,33 @@ export function exercisesFromRows(rows: ExerciseRow[]): Exercise[] {
   });
 }
 
-export function settingsToRow(settings: Settings, userId: string): SettingsRow {
+export function settingsToRow(settings: RemoteSettings, userId: string): SettingsRow {
   return {
     user_id: userId,
     unit: settings.unit,
     rest_presets: settings.restPresets,
     active_routine_id: settings.activeRoutineId ?? null,
     theme: settings.theme,
+    light_palette: settings.lightPalette ?? null,
+    dark_palette: settings.darkPalette ?? null,
     progression_increment: settings.progressionIncrement,
     bodyweight: settings.bodyweight ?? null,
   };
 }
 
-export function settingsFromRow(row: SettingsRow | null): Settings {
+export function settingsFromRow(row: SettingsRow | null): RemoteSettings {
   if (!row) return { ...DEFAULT_SETTINGS };
   const presets = Array.isArray(row.rest_presets)
     ? row.rest_presets.map((value) => numOr(value, 60)).filter((value) => value > 0)
     : [];
-  // Las paletas no viajan en la copia de la nube: son locales al dispositivo
-  // (el puente las re-aplica tras aplicar los ajustes remotos).
-  const settings: Settings = {
+  const settings: RemoteSettings = {
     unit: row.unit === 'lb' ? 'lb' : 'kg',
     restPresets: presets.length > 0 ? presets : DEFAULT_SETTINGS.restPresets,
     theme: row.theme === 'light' || row.theme === 'dark' ? row.theme : 'auto',
-    lightPalette: DEFAULT_SETTINGS.lightPalette,
-    darkPalette: DEFAULT_SETTINGS.darkPalette,
     progressionIncrement: numOr(row.progression_increment, DEFAULT_SETTINGS.progressionIncrement),
   };
+  if (row.light_palette) settings.lightPalette = normalizeLightPalette(row.light_palette);
+  if (row.dark_palette) settings.darkPalette = normalizeDarkPalette(row.dark_palette);
   if (row.active_routine_id) settings.activeRoutineId = row.active_routine_id;
   const bodyweight = num(row.bodyweight);
   if (bodyweight !== undefined) settings.bodyweight = bodyweight;

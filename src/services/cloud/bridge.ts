@@ -5,12 +5,14 @@ import { cloudClient, isOfflineAuthError } from './client';
 import { diffEntities } from './mappers';
 import {
   baseOf,
+  baseOfSettings,
   emptyBase,
   forgetBase,
   IN_DOUBT,
   loadBase,
   mergeData,
   printExercise,
+  printPalettes,
   printRoutine,
   printSession,
   printSettings,
@@ -133,17 +135,9 @@ function exclusive(job: () => Promise<void>): Promise<void> {
   return run;
 }
 
-// La nube no guarda paletas: las de este dispositivo sobreviven a los ajustes remotos.
-function withLocalPalettes(remote: RemoteData, local: SyncData): RemoteData {
-  if (!remote.settings) return remote;
-  const { lightPalette, darkPalette } = local.settings;
-  return { ...remote, settings: { ...remote.settings, lightPalette, darkPalette } };
-}
-
 /** Lo local se lee aquí, ya descargado lo remoto: lo editado durante la descarga cuenta. */
-async function applyRemote(uid: string, downloaded: RemoteData): Promise<void> {
+async function applyRemote(uid: string, remote: RemoteData): Promise<void> {
   const local = localData();
-  const remote = withLocalPalettes(downloaded, local);
   // Nunca vaciar el dispositivo porque la nube esté vacía: se rellena la nube.
   if (!hasData(remote) && hasData(local)) base = emptyBase();
 
@@ -173,7 +167,9 @@ function pendingChanges(data: SyncData) {
     routines: [...routines.added, ...routines.changed],
     sessions: [...sessions.added, ...sessions.changed],
     exercises: [...exercises.added, ...exercises.changed],
-    settings: base.settings !== printSettings(data.settings),
+    settings:
+      base.settings !== printSettings(data.settings) ||
+      base.palettes !== printPalettes(data.settings),
     removedRoutines: routines.removed,
     removedSessions: sessions.removed,
     removedExercises: exercises.removed,
@@ -192,7 +188,10 @@ async function pushPending(uid: string): Promise<void> {
   for (const item of changes.routines) base.routines.set(item.id, IN_DOUBT);
   for (const item of changes.sessions) base.sessions.set(item.id, IN_DOUBT);
   for (const item of changes.exercises) base.exercises.set(item.id, IN_DOUBT);
-  if (changes.settings) base.settings = IN_DOUBT;
+  if (changes.settings) {
+    base.settings = IN_DOUBT;
+    base.palettes = IN_DOUBT;
+  }
   saveBase(uid, base);
 
   suppressPullUntil = Date.now() + SUPPRESS_PULL_MS;
@@ -371,7 +370,7 @@ function attach(uid: string, email: string | undefined): Promise<void> {
         return;
       }
       // Un dispositivo vacío (nuevo, o que perdió sus datos) no es que se haya borrado todo.
-      if (!hasData(local)) base = { ...emptyBase(), settings: printSettings(local.settings) };
+      if (!hasData(local)) base = { ...emptyBase(), ...baseOfSettings(local.settings) };
       await applyRemote(uid, remote);
       if (userId === uid) await finishAttach(uid);
     } catch (err) {

@@ -271,9 +271,8 @@ export function SettingsView() {
           </div>
         ))}
         <p class="hint" style="margin-top:10px">
-          Cada modo recuerda su paleta; con «Auto» se usa la que toque según el dispositivo. Se
-          guarda en este dispositivo (y viaja en la copia de seguridad), pero no se sincroniza con
-          la nube.
+          Cada modo recuerda su paleta; con «Auto» se usa la que toque según el dispositivo. Con
+          la nube conectada, el tema y las paletas son los mismos en todos tus dispositivos.
         </p>
       </div>
 

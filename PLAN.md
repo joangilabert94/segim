@@ -284,7 +284,7 @@ src/
     tokens.css
     base.css
     components.css
-tests/                     # vitest (264): comparación por id, catálogo, prefill, clonado, stats, nube
+tests/                     # vitest (278): comparación por id, catálogo, prefill, clonado, stats, nube
 README.md
 ```
 
@@ -462,6 +462,11 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **Sin publicar (después de v0.13.5)** — Las paletas se guardan en la nube junto al tema
+  (columnas `light_palette` y `dark_palette` de `settings`, `0003_paletas.sql`: **hay que
+  ejecutarla antes de publicar**). Llevan huella propia en la base de sincronización, para que
+  actualizar la app no haga pasar por cambio local el resto de los ajustes. Al actualizar, quien
+  nunca tocó las paletas adopta las que ya haya en la nube; quien las eligió, sube las suyas.
 - **v0.13.5** — Si al abrir no se podían leer los datos del
   dispositivo, cualquier cambio guardaba encima el estado vacío y los borraba. Ahora no se escribe
   nada hasta poder leerlos: una pantalla de aviso con «Reintentar» tapa todo menos Ajustes, donde
@@ -497,8 +502,8 @@ la primera vez que se hace un ejercicio no hay récord):
   encima, y un fallo de subida se reintenta solo con backoff. `.env.example` documentado.
 - **v0.13.0** — 6 paletas configurables en Ajustes → Apariencia (3 claras: Salvia, la actual;
   Océano; Arcilla. 3 oscuras: Lima, la actual; Medianoche; Ámbar). Cada modo recuerda su paleta
-  y «Auto» aplica la del modo activo; el `theme-color` y la splash acompañan. La paleta es
-  local al dispositivo (viaja en la copia de seguridad; no se sincroniza con la nube). Además,
+  y «Auto» aplica la del modo activo; el `theme-color` y la splash acompañan. La paleta era
+  local al dispositivo (viajaba en la copia de seguridad, pero no se sincronizaba con la nube). Además,
   un pase de corrección de errores: la sincronización reintenta tras un fallo en lugar de
   quedar paralizada, nunca aplica la nube encima de cambios locales sin subir y ya no pierde
   eventos realtime dentro de la ventana de supresión; una URL malformada muestra el «no

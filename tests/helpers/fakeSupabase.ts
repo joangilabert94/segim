@@ -123,9 +123,10 @@ export class FakeSupabase {
       return { data: null, error: { message: 'violates foreign key constraint' } };
     }
     for (const row of incoming) {
-      row.id ??= `srv-${(this.nextId += 1)}`;
+      const key = query.table === 'settings' ? 'user_id' : 'id';
+      row[key] ??= `srv-${(this.nextId += 1)}`;
       const list = this.rows(query.table);
-      const index = list.findIndex((item) => item.id === row.id);
+      const index = list.findIndex((item) => item[key] === row[key]);
       if (index < 0) list.push(row);
       else if (query.op === 'upsert') list[index] = { ...list[index], ...row };
       else return { data: null, error: { message: 'duplicate key' } };

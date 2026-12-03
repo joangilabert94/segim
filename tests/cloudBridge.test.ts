@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Routine, Session } from '../src/models';
+import type { Routine, Session, Settings } from '../src/models';
 import { DEFAULT_SETTINGS } from '../src/models';
+import { printSettings } from '../src/services/cloud/merge';
 import { FakeSupabase } from './helpers/fakeSupabase';
 
 let server: FakeSupabase;
@@ -352,6 +353,191 @@ describe('fusión con la nube', () => {
     await settle();
 
     expect(state.getState().settings.bodyweight).toBe(80);
+  });
+});
+
+describe('tema y paletas', () => {
+  const look = () => {
+    const { theme, lightPalette, darkPalette } = state.getState().settings;
+    return [theme, lightPalette, darkPalette];
+  };
+  const cloudLook = () => {
+    const row = server.rows('settings')[0];
+    return [row.theme, row.light_palette, row.dark_palette];
+  };
+  const fromOtherDevice = async (row: Record<string, unknown>) => {
+    Object.assign(server.rows('settings')[0], row);
+    server.emit();
+    await settle();
+  };
+  /** Deja la nube y este dispositivo como los dejó la última versión que no subía las paletas. */
+  const beforePalettes = async (own: Partial<Settings> = {}) => {
+    await linkedWith(workout());
+    const stored = JSON.parse(localStorage.getItem('segim-cloud-base')!);
+    delete stored.palettes;
+    localStorage.setItem('segim-cloud-base', JSON.stringify(stored));
+    for (const row of server.rows('settings')) {
+      delete row.light_palette;
+      delete row.dark_palette;
+    }
+    disk.set('settings', { ...DEFAULT_SETTINGS, ...own });
+  };
+  const reopen = async () => {
+    await openApp();
+    void bridge.startCloud();
+    await settle();
+  };
+
+  it('lo que se elige aquí se guarda en la nube', async () => {
+    await linkedWith(workout());
+    state.updateSettings({ theme: 'dark', lightPalette: 'oceano' });
+    await settle();
+    expect(cloudLook()).toEqual(['dark', 'oceano', 'lima']);
+
+    state.updateSettings({ darkPalette: 'ambar' });
+    await settle();
+    expect(cloudLook()).toEqual(['dark', 'oceano', 'ambar']);
+  });
+
+  it('lo que se elige en otro dispositivo llega a este, y se queda al reabrir', async () => {
+    await linkedWith(workout());
+    await fromOtherDevice({ light_palette: 'arcilla', dark_palette: 'medianoche' });
+    expect(look()).toEqual(['auto', 'arcilla', 'medianoche']);
+
+    await reopen();
+    expect(look()).toEqual(['auto', 'arcilla', 'medianoche']);
+    expect(cloudLook()).toEqual(['auto', 'arcilla', 'medianoche']);
+  });
+
+  it('cambiar la paleta aquí no pisa un ajuste cambiado en otro dispositivo, ni al revés', async () => {
+    await linkedWith(workout());
+    await openApp();
+    state.updateSettings({ lightPalette: 'oceano' });
+    Object.assign(server.rows('settings')[0], { bodyweight: 80 });
+    void bridge.startCloud();
+    await settle();
+    expect(state.getState().settings).toMatchObject({ lightPalette: 'oceano', bodyweight: 80 });
+
+    await openApp();
+    state.updateSettings({ bodyweight: 82 });
+    Object.assign(server.rows('settings')[0], { light_palette: 'arcilla' });
+    void bridge.startCloud();
+    await settle();
+    expect(state.getState().settings).toMatchObject({ lightPalette: 'arcilla', bodyweight: 82 });
+    expect(server.rows('settings')[0]).toMatchObject({ light_palette: 'arcilla', bodyweight: 82 });
+  });
+
+  it('un cambio de paleta cuya subida se corta no se pierde al reabrir', async () => {
+    await linkedWith(workout());
+    server.before = ({ table, op }) => {
+      if (table === 'settings' && op === 'upsert') throw new Error('sin red');
+    };
+    state.updateSettings({ lightPalette: 'oceano' });
+    await settle(5_000);
+    server.before = () => undefined;
+    await reopen();
+
+    expect(look()[1]).toBe('oceano');
+    expect(cloudLook()[1]).toBe('oceano');
+  });
+
+  it('una subida cortada tampoco se pierde si la paleta vuelve a la que había', async () => {
+    await linkedWith(workout());
+    // Llegó a la nube, pero la respuesta no.
+    server.after = ({ table, op }) => {
+      if (table === 'settings' && op === 'upsert') throw new Error('sin red');
+    };
+    state.updateSettings({ lightPalette: 'oceano' });
+    await settle(3_000);
+    expect(cloudLook()[1]).toBe('oceano');
+    state.updateSettings({ lightPalette: 'salvia' });
+    server.after = () => undefined;
+    await reopen();
+
+    expect(look()[1]).toBe('salvia');
+    expect(cloudLook()[1]).toBe('salvia');
+  });
+
+  it('un dispositivo nuevo recibe las paletas de la cuenta', async () => {
+    await linkedWith(workout());
+    await fromOtherDevice({ light_palette: 'arcilla', dark_palette: 'ambar' });
+    disk.clear();
+    localStorage.removeItem('segim-cloud-base');
+    disk.set('settings', { ...DEFAULT_SETTINGS, lightPalette: 'oceano' });
+    await reopen();
+
+    expect(look()).toEqual(['auto', 'arcilla', 'ambar']);
+  });
+
+  describe('al actualizar desde una versión que no las subía', () => {
+    it('la huella de los demás ajustes es la misma que calculaba aquella versión', () => {
+      const settings: Settings = { ...DEFAULT_SETTINGS, theme: 'dark', bodyweight: 80 };
+      // Calculada con la v0.13.5: si cambia, al actualizar se pisarían los de otro dispositivo.
+      expect(printSettings(settings)).toBe('17b6ce73bb1b8511');
+      expect(printSettings({ ...settings, lightPalette: 'oceano' })).toBe('17b6ce73bb1b8511');
+    });
+
+    it('la nube recibe las de este dispositivo', async () => {
+      await beforePalettes({ lightPalette: 'oceano', darkPalette: 'ambar' });
+      await reopen();
+
+      expect(look()).toEqual(['auto', 'oceano', 'ambar']);
+      expect(cloudLook()).toEqual(['auto', 'oceano', 'ambar']);
+    });
+
+    it('quien nunca las tocó no las sube, y cede ante las que suba otro después', async () => {
+      await beforePalettes();
+      await reopen();
+      expect(cloudLook()).toEqual(['auto', undefined, undefined]);
+
+      await fromOtherDevice({ light_palette: 'arcilla', dark_palette: 'medianoche' });
+      expect(look()).toEqual(['auto', 'arcilla', 'medianoche']);
+    });
+
+    it('un dispositivo nuevo conserva las suyas si la cuenta aún no tiene', async () => {
+      await beforePalettes();
+      disk.clear();
+      localStorage.removeItem('segim-cloud-base');
+      disk.set('settings', { ...DEFAULT_SETTINGS, lightPalette: 'oceano', darkPalette: 'ambar' });
+      await reopen();
+
+      expect(look()).toEqual(['auto', 'oceano', 'ambar']);
+      expect(cloudLook()).toEqual(['auto', 'oceano', 'ambar']);
+    });
+
+    it('no pisa los ajustes que cambiaron mientras en otro dispositivo', async () => {
+      await beforePalettes({ lightPalette: 'oceano' });
+      Object.assign(server.rows('settings')[0], { theme: 'dark', bodyweight: 80 });
+      await reopen();
+
+      expect(look()).toEqual(['dark', 'oceano', 'lima']);
+      expect(state.getState().settings.bodyweight).toBe(80);
+      expect(server.rows('settings')[0]).toMatchObject({ theme: 'dark', bodyweight: 80 });
+    });
+
+    it('quien nunca tocó las paletas adopta las que ya haya en la nube', async () => {
+      await beforePalettes();
+      Object.assign(server.rows('settings')[0], {
+        light_palette: 'arcilla',
+        dark_palette: 'medianoche',
+      });
+      await reopen();
+
+      expect(look()).toEqual(['auto', 'arcilla', 'medianoche']);
+      expect(cloudLook()).toEqual(['auto', 'arcilla', 'medianoche']);
+    });
+
+    it('quien sí las eligió las conserva', async () => {
+      await beforePalettes({ darkPalette: 'ambar' });
+      Object.assign(server.rows('settings')[0], {
+        light_palette: 'arcilla',
+        dark_palette: 'medianoche',
+      });
+      await reopen();
+
+      expect(look()).toEqual(['auto', 'salvia', 'ambar']);
+      expect(cloudLook()).toEqual(['auto', 'salvia', 'ambar']);
+    });
   });
 });
 

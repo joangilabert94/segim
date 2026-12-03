@@ -42,7 +42,7 @@ dispositivo. Funciona sin conexión e instalable desde el navegador.
 - **Historial**: sesiones agrupadas por mes, detalle con todas las series y sus récords,
   edición (reabrir), **fecha de realización editable** y borrado, volumen, racha y **series
   semanales por grupo muscular** (con la diferencia frente a la semana anterior).
-- **Ajustes**: **tema (automático/claro/oscuro)**, cambio de unidad kg/lb que **convierte
+- **Ajustes**: **tema (automático/claro/oscuro)** con una paleta por modo, cambio de unidad kg/lb que **convierte
   los pesos guardados** (con confirmación), presets de descanso, incremento de la progresión,
   peso corporal opcional (para 1RM y volumen de lastrados y asistidos), **exportar/importar JSON**
   validado, **sincronización opcional con Supabase** (cuenta por correo) y borrado total.
@@ -182,9 +182,9 @@ ejercicios, las sesiones y los ajustes en todos tus dispositivos, con los cambio
 
 ### Configurarlo
 
-1. Crea un proyecto en [Supabase](https://supabase.com) y ejecuta los dos ficheros de
-   `supabase/migrations/` en el **SQL Editor** (primero `0001_schema.sql`, después
-   `0002_quitar_auto_backup.sql`). Son idempotentes.
+1. Crea un proyecto en [Supabase](https://supabase.com) y ejecuta los ficheros de
+   `supabase/migrations/` en el **SQL Editor**, por orden: `0001_schema.sql`,
+   `0002_quitar_auto_backup.sql` y `0003_paletas.sql`. Son idempotentes.
 2. En *Authentication → Users* crea tu usuario: el registro está cerrado (se abre en
    *Authentication → Sign In / Providers* si lo prefieres).
 3. En local, define `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en `.env.local`
@@ -252,7 +252,7 @@ src/
   views/           # Hoy, Session, History, SessionDetail, Routines, RoutineEditor, Exercises, Settings
   components/      # SeriesRow, ExercisePicker, BottomSheet, ConfirmDialog, RestControls, CloudPanel
   styles/          # tokens, base, componentes
-tests/             # vitest (264 tests)
+tests/             # vitest (278 tests)
 ```
 
 ## Roadmap

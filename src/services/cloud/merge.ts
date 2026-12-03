@@ -1,6 +1,8 @@
 import type { Exercise, Routine, Session, Settings } from '../../models';
+import { DEFAULT_SETTINGS } from '../../models';
 import { doneSetsCount } from '../stats';
 import { hash64 } from './hash';
+import type { RemoteSettings } from './mappers';
 import { exerciseToRow, routineToRows, sessionToRows, settingsToRow } from './mappers';
 
 export interface SyncData {
@@ -10,7 +12,7 @@ export interface SyncData {
   settings: Settings;
 }
 
-export type RemoteData = Omit<SyncData, 'settings'> & { settings: Settings | null };
+export type RemoteData = Omit<SyncData, 'settings'> & { settings: RemoteSettings | null };
 
 /** Huella de la última versión de cada cosa que este dispositivo y la nube tuvieron en común. */
 export interface SyncBase {
@@ -18,6 +20,7 @@ export interface SyncBase {
   exercises: Map<string, string>;
   sessions: Map<string, string>;
   settings?: string;
+  palettes?: string;
 }
 
 // Subida a medias: no se sabe qué quedó en la nube, así que la versión local siempre manda.
@@ -44,7 +47,20 @@ export const printRoutine = (routine: Routine): string =>
 export const printExercise = (exercise: Exercise): string =>
   print(exerciseToRow({ ...exercise, createdAt: '' }, ''));
 export const printSession = (session: Session): string => print(sessionToRows(session, ''));
-export const printSettings = (settings: Settings): string => print(settingsToRow(settings, ''));
+// Las paletas, aparte: las bases guardadas por versiones que no las subían no las traen, y en la
+// misma huella parecería que aquí han cambiado todos los ajustes.
+export const printSettings = (settings: RemoteSettings): string => {
+  const row = settingsToRow(settings, '');
+  delete row.light_palette;
+  delete row.dark_palette;
+  return print(row);
+};
+// Las de fábrica y ninguna son lo mismo: así un dispositivo que nunca las tocó no las sube.
+export const printPalettes = (settings: RemoteSettings): string =>
+  print([
+    settings.lightPalette ?? DEFAULT_SETTINGS.lightPalette,
+    settings.darkPalette ?? DEFAULT_SETTINGS.darkPalette,
+  ]);
 
 const printAll = <T extends { id: string }>(items: T[], printOne: (item: T) => string) =>
   new Map(items.map((item) => [item.id, printOne(item)]));
@@ -54,8 +70,12 @@ export function baseOf(data: RemoteData): SyncBase {
     routines: printAll(data.routines, printRoutine),
     exercises: printAll(data.exercises, printExercise),
     sessions: printAll(data.sessions, printSession),
-    ...(data.settings ? { settings: printSettings(data.settings) } : {}),
+    ...(data.settings ? baseOfSettings(data.settings) : {}),
   };
+}
+
+export function baseOfSettings(settings: RemoteSettings): Pick<SyncBase, 'settings' | 'palettes'> {
+  return { settings: printSettings(settings), palettes: printPalettes(settings) };
 }
 
 function mergeList<T extends { id: string }>(
@@ -97,6 +117,23 @@ function mergeList<T extends { id: string }>(
 const moreDone = (mine: Session, theirs: Session): Session =>
   doneSetsCount(theirs) > doneSetsCount(mine) ? theirs : mine;
 
+function mergeSettings(
+  base: SyncBase,
+  local: Settings,
+  remote: RemoteSettings | null,
+): Settings {
+  if (!remote) return local;
+  const minePrint = printPalettes(local);
+  // Sin versión común, las de fábrica no son una elección: ceden ante las de otro dispositivo.
+  const known = base.palettes ?? printPalettes(DEFAULT_SETTINGS);
+  const palettes: RemoteSettings = known === minePrint ? remote : local;
+  return {
+    ...(base.settings === printSettings(local) ? remote : local),
+    lightPalette: palettes.lightPalette ?? local.lightPalette,
+    darkPalette: palettes.darkPalette ?? local.darkPalette,
+  };
+}
+
 /**
  * Lo que solo cambió en un lado se queda con ese cambio; si cambió en los dos, manda lo local.
  * Lo que no cambia conserva su referencia, para no repintar ni reescribir de más.
@@ -106,10 +143,7 @@ export function mergeData(base: SyncBase, local: SyncData, remote: RemoteData): 
     routines: mergeList(base.routines, local.routines, remote.routines, printRoutine),
     exercises: mergeList(base.exercises, local.exercises, remote.exercises, printExercise),
     sessions: mergeList(base.sessions, local.sessions, remote.sessions, printSession, moreDone),
-    settings:
-      remote.settings && base.settings === printSettings(local.settings)
-        ? remote.settings
-        : local.settings,
+    settings: mergeSettings(base, local.settings, remote.settings),
   };
 }
 
@@ -120,7 +154,8 @@ export function sameData(a: SyncData, b: SyncData): boolean {
     sameList(a.routines, b.routines) &&
     sameList(a.exercises, b.exercises) &&
     sameList(a.sessions, b.sessions) &&
-    printSettings(a.settings) === printSettings(b.settings)
+    printSettings(a.settings) === printSettings(b.settings) &&
+    printPalettes(a.settings) === printPalettes(b.settings)
   );
 }
 
@@ -130,6 +165,7 @@ interface StoredBase {
   exercises: Record<string, string>;
   sessions: Record<string, string>;
   settings?: string;
+  palettes?: string;
 }
 
 // Una sola clave y no una por cuenta: los datos locales son de la última cuenta conectada, y
@@ -145,6 +181,7 @@ export function loadBase(userId: string): SyncBase {
       exercises: new Map(Object.entries(stored.exercises)),
       sessions: new Map(Object.entries(stored.sessions)),
       settings: stored.settings,
+      palettes: stored.palettes,
     };
   } catch {
     return emptyBase();
@@ -158,6 +195,7 @@ export function saveBase(userId: string, base: SyncBase): void {
     exercises: Object.fromEntries(base.exercises),
     sessions: Object.fromEntries(base.sessions),
     settings: base.settings,
+    palettes: base.palettes,
   };
   try {
     localStorage.setItem(BASE_KEY, JSON.stringify(stored));

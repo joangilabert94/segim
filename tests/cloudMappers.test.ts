@@ -174,16 +174,24 @@ describe('mapeadores de catálogo y ajustes', () => {
       progressionIncrement: 5,
       bodyweight: 78.5,
     };
-    // La nube no transporta paletas (son locales al dispositivo): el round-trip
-    // las deja en los valores por defecto y el puente re-aplica las locales.
-    expect(settingsFromRow(settingsToRow(settings, USER))).toEqual({
-      ...settings,
-      lightPalette: DEFAULT_SETTINGS.lightPalette,
-      darkPalette: DEFAULT_SETTINGS.darkPalette,
-    });
+    expect(settingsFromRow(settingsToRow(settings, USER))).toEqual(settings);
 
     const empty = settingsFromRow(null);
     expect(empty).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('sin paletas en la nube no se inventan, y una desconocida no rompe nada', () => {
+    const row = settingsToRow(DEFAULT_SETTINGS, USER);
+    const none = settingsFromRow({ ...row, light_palette: null, dark_palette: null });
+    expect('lightPalette' in none).toBe(false);
+    expect('darkPalette' in none).toBe(false);
+    const unmigrated: Partial<typeof row> = { ...row };
+    delete unmigrated.light_palette;
+    delete unmigrated.dark_palette;
+    expect('lightPalette' in settingsFromRow(unmigrated as typeof row)).toBe(false);
+
+    const unknown = settingsFromRow({ ...row, light_palette: 'nieve', dark_palette: 'ambar' });
+    expect(unknown).toMatchObject({ lightPalette: 'salvia', darkPalette: 'ambar' });
   });
 });
 
