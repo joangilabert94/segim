@@ -462,7 +462,7 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
-- **Sin publicar (después de v0.13.3)** — «Subir los de este dispositivo» se atascaba si en la
+- **v0.13.4** — «Subir los de este dispositivo» se atascaba si en la
   nube sobraba un ejercicio en uso, y dejaba filas viejas con más de 1000. Los borrados grandes
   van por tandas para no pasar del tamaño máximo de la URL. Importar una rutina con un ejercicio
   que el fichero no trae ya no atasca la sincronización. Vaciar un descanso conserva el valor
