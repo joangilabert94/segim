@@ -86,6 +86,11 @@ export function History() {
                   <div class="list-body">
                     <div class="title">
                       {ses.dayName}
+                      {ses.note && (
+                        <span class="tag-note" title={ses.note}>
+                          {' '}✎
+                        </span>
+                      )}
                       {ses.status === 'in-progress' && (
                         <span class="chip chip--accent" style="margin-left:8px">
                           en curso

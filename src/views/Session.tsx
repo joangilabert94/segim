@@ -33,6 +33,7 @@ type SheetState =
   | { kind: 'serie'; entry: number; set: number }
   | { kind: 'serie-note'; entry: number; set: number }
   | { kind: 'entry-note'; entry: number }
+  | { kind: 'session-note' }
   | { kind: 'add-exercise' };
 
 // El rango (4-6) es solo del plan.
@@ -243,10 +244,20 @@ export function SessionView() {
     setSheet({ kind, entry, ...(set !== undefined ? { set } : {}) } as SheetState);
   };
 
+  const openSessionNote = () => {
+    setNoteText(session.note ?? '');
+    setSheet({ kind: 'session-note' });
+  };
+
   const saveNote = () => {
     if (!sheet) return;
     const text = noteText.trim();
-    if (sheet.kind === 'serie-note') {
+    if (sheet.kind === 'session-note') {
+      patchSession(session.id, (draft) => {
+        if (text) draft.note = text;
+        else delete draft.note;
+      });
+    } else if (sheet.kind === 'serie-note') {
       patchSet(sheet.entry, sheet.set, { note: text || undefined });
     } else if (sheet.kind === 'entry-note') {
       patchEntry(sheet.entry, (e) => {
@@ -327,6 +338,13 @@ export function SessionView() {
         <span class="count">
           {done}/{total} series
         </span>
+      </div>
+
+      <div class="card session-note-card">
+        <button class="btn btn-sm" onClick={openSessionNote}>
+          ✎ {session.note ? 'Editar nota de la sesión' : 'Añadir nota de la sesión'}
+        </button>
+        {session.note && <div class="session-note-text">{session.note}</div>}
       </div>
 
       {session.entries.length === 0 && (
@@ -515,13 +533,17 @@ export function SessionView() {
       </BottomSheet>
 
       <BottomSheet
-        open={sheet?.kind === 'serie-note' || sheet?.kind === 'entry-note'}
+        open={sheet?.kind === 'serie-note' || sheet?.kind === 'entry-note' || sheet?.kind === 'session-note'}
         onClose={() => setSheet(null)}
-        title="Nota"
+        title={sheet?.kind === 'session-note' ? 'Nota de la sesión' : 'Nota'}
       >
         <textarea
           class="input"
-          placeholder="Ej.: hombro molestó, subir peso la próxima…"
+          placeholder={
+            sheet?.kind === 'session-note'
+              ? 'Ej.: buena sesión, dormí poco, sensación general…'
+              : 'Ej.: hombro molestó, subir peso la próxima…'
+          }
           value={noteText}
           onInput={(e) => setNoteText(e.currentTarget.value)}
         />

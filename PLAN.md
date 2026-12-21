@@ -88,6 +88,7 @@ Session {
   dayName: string;       // copia del nombre del día (la rutina puede cambiar)
   status: 'in-progress' | 'completed';
   entries: SessionEntry[]; // SIN duración: no se guarda ni arranque ni final
+  note?: string;           // nota general de toda la sesión
 }
 
 SessionEntry {
@@ -141,7 +142,7 @@ Settings {
 - Por serie: checkbox de completada, inputs peso y reps, menú ⋮ con **nota de serie** y **añadir serie extra** (no planificada — también con sus propios peso/reps).
 - Utilidades de relleno rápido sobre valores por serie: **"Aplicar esta serie a todas"** y **"Copiar plan"** (sobrescribe los inputs con lo planeado), pensadas para rutinas con peso constante o pirámides.
 - **Cronómetro de descanso opcional**: botón **"Iniciar descanso"** (nunca automático) que abre los 6 presets; al activarlo, regresiva visible en cabecera/FAB con "reiniciar" y "parar".
-- Nota general por ejercicio.
+- Nota general por ejercicio y **nota general de la sesión** (se guarda con cada cambio, se ve y se edita en el detalle y se marca con ✎ en el historial).
 - Barra inferior con **"Finalizar sesión"** (guarda con `date` = hoy). La sesión `in-progress` se persiste **en cada cambio** en IndexedDB: cerrar o recargar la app no pierde nada; al volver se retoma.
 - **Fecha editable**: la cabecera tiene un botón 📅 para cambiar la fecha de realización de la sesión en curso (la sesión no guarda duración: sin marcar arranque/final).
 - Solo puede haber **una sesión en curso** a la vez (al empezar otra, la anterior se cierra con aviso).
@@ -153,7 +154,7 @@ Settings {
 
 ### 4.3 Historial (`#/historial`)
 - Lista agrupada por mes: fecha, día, nº de ejercicios, volumen total (Σ peso × reps × series).
-- Detalle (`#/historial/:id`): ejercicio a ejercicio con todas las series (peso y reps de cada una), notas y volumen; botones **editar** y **eliminar**, y **fecha de realización editable** (input de fecha que reordena el historial).
+- Detalle (`#/historial/:id`): ejercicio a ejercicio con todas las series (peso y reps de cada una), notas (incluida la nota general de la sesión, editable) y volumen; botones **editar** y **eliminar**, y **fecha de realización editable** (input de fecha que reordena el historial).
 - Estadísticas ligeras: sesiones en los últimos 30 días, volumen total, racha.
 - **Series por grupo muscular** de la semana (lunes a domingo), con navegación entre semanas
   y la diferencia con la anterior.

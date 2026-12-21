@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { navigate } from '../router';
-import { deleteSession, reopenSession, setSessionDate, useStore } from '../state';
+import { deleteSession, patchSession, reopenSession, setSessionDate, useStore } from '../state';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { BottomSheet } from '../components/BottomSheet';
 import { fmtDateLong, fmtReps, fmtVolume, plural } from '../services/format';
 import { doneSetsCount, setsCount, volumeOf } from '../services/stats';
 import { fmtLoadUnit, profileLookup } from '../services/load';
@@ -10,6 +11,8 @@ import { describeRecord, sessionRecords } from '../services/records';
 export function SessionDetail({ id }: { id: string }) {
   const s = useStore();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
   const session = s.sessions.find((x) => x.id === id);
 
   if (!session) {
@@ -39,6 +42,20 @@ export function SessionDetail({ id }: { id: string }) {
   const remove = () => {
     deleteSession(session.id);
     navigate('/historial');
+  };
+
+  const openNote = () => {
+    setNoteText(session.note ?? '');
+    setNoteOpen(true);
+  };
+
+  const saveNote = () => {
+    const text = noteText.trim();
+    patchSession(session.id, (draft) => {
+      if (text) draft.note = text;
+      else delete draft.note;
+    });
+    setNoteOpen(false);
   };
 
   return (
@@ -105,6 +122,13 @@ export function SessionDetail({ id }: { id: string }) {
           ))}
         </div>
       )}
+
+      <div class="card session-note-card" style="margin-top:14px">
+        <button class="btn btn-sm" onClick={openNote}>
+          ✎ {session.note ? 'Editar nota de la sesión' : 'Añadir nota de la sesión'}
+        </button>
+        {session.note && <div class="session-note-text">{session.note}</div>}
+      </div>
 
       <div class="card" style="margin-top:14px">
         <label class="field" for="session-date">
@@ -177,6 +201,18 @@ export function SessionDetail({ id }: { id: string }) {
       <p class="hint" style="margin-top:10px;text-align:center">
         Al editar se reabre la sesión como "en curso" y se cierra la que estuviera activa.
       </p>
+
+      <BottomSheet open={noteOpen} onClose={() => setNoteOpen(false)} title="Nota de la sesión">
+        <textarea
+          class="input"
+          placeholder="Ej.: buena sesión, dormí poco, sensación general…"
+          value={noteText}
+          onInput={(e) => setNoteText(e.currentTarget.value)}
+        />
+        <button class="btn btn-primary btn-block" onClick={saveNote}>
+          Guardar nota
+        </button>
+      </BottomSheet>
 
       <ConfirmDialog
         open={confirmDelete}

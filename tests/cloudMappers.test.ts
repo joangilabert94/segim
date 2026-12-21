@@ -59,6 +59,7 @@ const session: Session = {
   dayId: 'd1',
   dayName: 'Torso 1',
   status: 'completed',
+  note: 'Sesión con buena sensación general',
   entries: [
     {
       exerciseId: 'ex2',

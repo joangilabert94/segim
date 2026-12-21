@@ -91,6 +91,7 @@ export interface Session {
   dayName: string; // copia del nombre del día (la rutina puede cambiar)
   status: 'in-progress' | 'completed';
   entries: SessionEntry[];
+  note?: string; // nota general de toda la sesión
 }
 
 export interface Settings {

@@ -15,7 +15,7 @@ dispositivo. Funciona sin conexión e instalable desde el navegador.
   La **sesión libre** está siempre disponible, incluso sin ninguna rutina creada.
 - **Modo entrenamiento**: cada serie muestra lo planeado, lo de la sesión anterior
   (con fecha relativa) y tus inputs de hoy, precargados con tu mejor resultado de las últimas
-  8 semanas si supera al plan en peso y reps (si no, con el plan); checks, notas, series extra y cronómetro
+  8 semanas si supera al plan en peso y reps (si no, con el plan); checks, notas (por serie, por ejercicio y una **nota general de la sesión**), series extra y cronómetro
   de descanso opcional (presets 60/90/120/180/240/300 s, editables).
   **Progresión doble**: cuando todas las series con rango (8-12) llegan al tope, la siguiente
   sesión sube el peso (2,5 kg o el incremento del ejercicio) y lo marca con `↑ +2,5`.
@@ -184,7 +184,7 @@ ejercicios, las sesiones y los ajustes en todos tus dispositivos, con los cambio
 
 1. Crea un proyecto en [Supabase](https://supabase.com) y ejecuta los ficheros de
    `supabase/migrations/` en el **SQL Editor**, por orden: `0001_schema.sql`,
-   `0002_quitar_auto_backup.sql` y `0003_paletas.sql`. Son idempotentes.
+   `0002_quitar_auto_backup.sql`, `0003_paletas.sql` y `0004_nota_sesion.sql`. Son idempotentes.
 2. En *Authentication → Users* crea tu usuario: el registro está cerrado (se abre en
    *Authentication → Sign In / Providers* si lo prefieres).
 3. En local, define `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en `.env.local`

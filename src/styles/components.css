@@ -255,6 +255,21 @@
   color: var(--text);
 }
 
+.session-note-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.session-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
 .series-list {
   padding: 8px 10px 4px;
   display: flex;
