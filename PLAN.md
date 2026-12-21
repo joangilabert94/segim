@@ -463,6 +463,10 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **v0.14.0** — Nota general por sesión (`sessions.note`, `0004_nota_sesion.sql`, que hay que
+  ejecutar antes de desplegar esta versión). Se crea y edita en la sesión en curso y en el
+  detalle del historial, se marca con ✎ en la lista y se sincroniza con Supabase. Es opcional
+  en la validación, las copias y la importación.
 - **v0.13.6** — Las paletas se guardan en la nube junto al tema
   (columnas `light_palette` y `dark_palette` de `settings`, `0003_paletas.sql`, que hay que
   ejecutar antes de desplegar esta versión). Llevan huella propia en la base de sincronización, para que

@@ -262,6 +262,8 @@ tests/             # vitest (278 tests)
   series semanales por grupo muscular.
 - ✓ **v0.10.0**: compartir rutinas con o sin sus sesiones realizadas, todas o una sola desde
   su tarjeta.
+- ✓ **v0.14.0**: nota general por sesión, editable en la sesión en curso y en el detalle del
+  historial, con indicador ✎ en la lista y sincronizada con Supabase.
 - **Siguiente**: superseries.
 - Estadísticas y gráficas de progresión.
 - Exportar/importar el catálogo hacia plantillas compartibles.
