@@ -7,6 +7,7 @@ import {
   finalizeSession,
   patchSession,
   setSessionDate,
+  undoRoutineGrowth,
   useStore,
 } from '../state';
 import {
@@ -20,6 +21,7 @@ import { lastRecentSets, suggestExercise } from '../services/doubleProgression';
 import { fmtDate, fmtRelative, plural, todayISO } from '../services/format';
 import { pushNotice } from '../services/notices';
 import { sessionRecords } from '../services/records';
+import { growthText } from '../services/routineGrowth';
 import { doneSetsCount, setsCount } from '../services/stats';
 import { LOAD_LABELS, profileLookup } from '../services/load';
 import { SeriesRow } from '../components/SeriesRow';
@@ -268,11 +270,24 @@ export function SessionView() {
   };
 
   const finalize = () => {
-    const finished = finalizeSession(session.id);
-    const records = finished ? sessionRecords(finished, s.sessions, profileOf) : [];
+    const result = finalizeSession(session.id);
+    const records = result ? sessionRecords(result.session, s.sessions, profileOf) : [];
+    const growth = result?.growth;
+    const messages: string[] = [];
     if (records.length > 0) {
       const names = [...new Set(records.map((r) => r.exerciseName))].join(', ');
-      pushNotice(`🏆 ${plural(records.length, 'récord nuevo', 'récords nuevos')}: ${names}.`, 'ok');
+      messages.push(`🏆 ${plural(records.length, 'récord nuevo', 'récords nuevos')}: ${names}.`);
+    }
+    if (growth) messages.push(growthText(growth, profileOf, s.settings.unit));
+    // Un solo aviso: el segundo taparía al primero.
+    if (messages.length > 0) {
+      pushNotice(
+        messages.join(' '),
+        'ok',
+        growth
+          ? { ms: 12_000, action: { label: 'Deshacer', run: () => undoRoutineGrowth(growth) } }
+          : {},
+      );
     }
     navigate(`/historial/${session.id}`);
   };

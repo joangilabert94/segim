@@ -251,6 +251,7 @@ src/
     session.ts             # construcción de sesión con prefill
     load.ts                # tipo de carga: normal, peso corporal, asistido; por lado
     doubleProgression.ts   # progresión doble de las series con rango
+    routineGrowth.ts       # la rutina sube a las mejores marcas
     records.ts             # récords de una sesión frente al historial
     weeklyVolume.ts        # series semanales por grupo muscular
     cloneRoutine.ts
@@ -396,6 +397,19 @@ leen por `exerciseId`, así que cambiarlo reinterpreta también el historial):
 - La sesión marca la serie con `↑ +2,5` cuando su peso es más exigente que el de la sesión
   anterior. *Actualizar plan* aplica la misma regla.
 
+**La rutina sube a las mejores marcas** (`services/routineGrowth.ts`), sin tocar ningún botón:
+
+- Al terminar una sesión (*Finalizar*, o al empezar otra con una en curso) se repasan **todos los
+  días** de su rutina; si es una sesión libre, los de la rutina activa. Las demás no se tocan.
+- Cada serie del plan pasa al **peso más exigente** hecho en esa misma serie en las últimas 8
+  semanas con al menos las reps (o el tiempo) del plan, en cualquier sesión. En asistidos, la
+  menor asistencia. Una serie sin peso en el plan lo estrena.
+- **Solo cambia el peso**. Subir también las reps en cada sesión estrecharía el rango (8-12 →
+  11-12) y dejaría sin sitio a la progresión doble. *Actualizar plan*, que es manual, sí las lleva.
+- **Nunca baja**: tras un parón o una descarga, el peso se rebaja a mano en el editor.
+- El aviso dice qué ejercicios suben y permite **Deshacer**, que respeta lo editado después. Si
+  la marca era un error hay que corregir la sesión, o volverá a subir al terminar la siguiente.
+
 **Récords al finalizar** (contra todo el historial completado anterior, sin la propia sesión;
 la primera vez que se hace un ejercicio no hay récord):
 
@@ -463,6 +477,8 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **Sin publicar** — La rutina que se entrena sube sola sus pesos a las mejores marcas al terminar
+  cada sesión (§9.2). Sin ajustes nuevos ni migración de Supabase.
 - **v0.14.0** — Nota general por sesión (`sessions.note`, `0004_nota_sesion.sql`, que hay que
   ejecutar antes de desplegar esta versión). Se crea y edita en la sesión en curso y en el
   detalle del historial, se marca con ✎ en la lista y se sincroniza con Supabase. Es opcional

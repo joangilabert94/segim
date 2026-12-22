@@ -12,6 +12,14 @@ import {
 } from './services/catalog';
 import { normalizeName } from './services/previousSession';
 import { convertExercises, convertRoutines, convertSessions, convertWeight } from './services/units';
+import { profileLookup } from './services/load';
+import {
+  applyGrowth,
+  growthText,
+  revertGrowth,
+  routineGrowth,
+  type RoutineGrowth,
+} from './services/routineGrowth';
 import { applyTheme } from './theme';
 import { pushNotice } from './services/notices';
 import {
@@ -353,19 +361,46 @@ export function patchSession(id: string, mutate: (draft: Session) => void): Sess
   return draft;
 }
 
+/** La rutina de la sesión (o la activa, si es libre) sube a las mejores marcas recientes. */
+function growRoutineAfter(session: Session): RoutineGrowth | undefined {
+  const routine =
+    getRoutine(session.routineId ?? '') ?? getRoutine(state.settings.activeRoutineId ?? '');
+  if (!routine) return undefined;
+  const growth = routineGrowth(
+    routine,
+    state.sessions,
+    profileLookup(state.exercises, state.settings),
+  );
+  if (growth) patchRoutine(routine.id, (draft) => applyGrowth(draft, growth));
+  return growth;
+}
+
+export function undoRoutineGrowth(growth: RoutineGrowth): void {
+  patchRoutine(growth.routineId, (draft) => revertGrowth(draft, growth));
+}
+
 export function closeCurrentSession(): Session | undefined {
   const active = currentSession();
   if (!active) return undefined;
-  return patchSession(active.id, (s) => {
-    s.status = 'completed';
-  });
+  const result = finalizeSession(active.id);
+  if (result?.growth) {
+    const { growth } = result;
+    pushNotice(
+      growthText(growth, profileLookup(state.exercises, state.settings), state.settings.unit),
+      'ok',
+      { ms: 12_000, action: { label: 'Deshacer', run: () => undoRoutineGrowth(growth) } },
+    );
+  }
+  return result?.session;
 }
 
 export function startSessionFromDay(routine: Routine, day: RoutineDay): Session {
   closeCurrentSession();
+  // Cerrar la anterior puede haber subido los pesos de esta misma rutina.
+  const current = getRoutine(routine.id) ?? routine;
   const session = buildSessionFromDay(
-    routine,
-    day,
+    current,
+    current.days.find((d) => d.id === day.id) ?? day,
     state.sessions,
     state.exercises,
     undefined,
@@ -384,11 +419,15 @@ export function startFreeSession(): Session {
   return session;
 }
 
-export function finalizeSession(id: string): Session | undefined {
-  const updated = patchSession(id, (s) => {
+export function finalizeSession(
+  id: string,
+): { session: Session; growth?: RoutineGrowth } | undefined {
+  const session = patchSession(id, (s) => {
     s.status = 'completed';
   });
-  return updated;
+  if (!session) return undefined;
+  const growth = growRoutineAfter(session);
+  return { session, ...(growth ? { growth } : {}) };
 }
 
 export function setSessionDate(id: string, date: string): Session | undefined {

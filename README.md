@@ -19,6 +19,9 @@ dispositivo. Funciona sin conexión e instalable desde el navegador.
   de descanso opcional (presets 60/90/120/180/240/300 s, editables).
   **Progresión doble**: cuando todas las series con rango (8-12) llegan al tope, la siguiente
   sesión sube el peso (2,5 kg o el incremento del ejercicio) y lo marca con `↑ +2,5`.
+  **La rutina prospera contigo**: al terminar una sesión, los pesos del plan suben solos a tu
+  mejor marca de las últimas 8 semanas con al menos las reps planeadas. Las reps y los rangos no
+  cambian, nunca baja un peso y el aviso trae un botón **Deshacer**.
   Al finalizar, **récords** de peso, 1RM estimado, reps y volumen frente a todo tu historial.
   La sesión en curso se guarda en cada cambio: puedes cerrar la pestaña y volver.
   **No se mide la duración** (sin marcar arranque/final): solo cuenta la fecha de
