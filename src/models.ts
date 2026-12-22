@@ -92,6 +92,7 @@ export interface Session {
   status: 'in-progress' | 'completed';
   entries: SessionEntry[];
   note?: string; // nota general de toda la sesión
+  deload?: boolean; // descarga: entrena, pero no sirve de referencia para la siguiente
 }
 
 export interface Settings {

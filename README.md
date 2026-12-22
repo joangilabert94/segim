@@ -22,6 +22,8 @@ dispositivo. Funciona sin conexión e instalable desde el navegador.
   **La rutina prospera contigo**: al terminar una sesión, los pesos del plan suben solos a tu
   mejor marca de las últimas 8 semanas con al menos las reps planeadas. Las reps y los rangos no
   cambian, nunca baja un peso y el aviso trae un botón **Deshacer**.
+  **Sesión de descarga**: márcala y se verá en verde; cuenta como entrenamiento, pero la siguiente
+  sesión toma como referencia la última de carga y la rutina no sube de peso.
   Al finalizar, **récords** de peso, 1RM estimado, reps y volumen frente a todo tu historial.
   La sesión en curso se guarda en cada cambio: puedes cerrar la pestaña y volver.
   **No se mide la duración** (sin marcar arranque/final): solo cuenta la fecha de
@@ -42,7 +44,8 @@ dispositivo. Funciona sin conexión e instalable desde el navegador.
   nombre** y se reparan los vínculos de rutinas e historial. Cada ejercicio puede ser
   **normal, de peso corporal (con lastre) o asistido** (menos asistencia es mejor), hacerse
   **por lado** (cuenta doble en kg) y tener su propio incremento de progresión.
-- **Historial**: sesiones agrupadas por mes, detalle con todas las series y sus récords,
+- **Historial**: en **lista** o en **calendario mensual** (punto rojo = carga, verde = descarga;
+  toca un día para ver sus sesiones), semanas desde la última descarga, sesiones agrupadas por mes, detalle con todas las series y sus récords,
   edición (reabrir), **fecha de realización editable** y borrado, volumen, racha y **series
   semanales por grupo muscular** (con la diferencia frente a la semana anterior).
 - **Ajustes**: **tema (automático/claro/oscuro)** con una paleta por modo, cambio de unidad kg/lb que **convierte
@@ -187,7 +190,8 @@ ejercicios, las sesiones y los ajustes en todos tus dispositivos, con los cambio
 
 1. Crea un proyecto en [Supabase](https://supabase.com) y ejecuta los ficheros de
    `supabase/migrations/` en el **SQL Editor**, por orden: `0001_schema.sql`,
-   `0002_quitar_auto_backup.sql`, `0003_paletas.sql` y `0004_nota_sesion.sql`. Son idempotentes.
+   `0002_quitar_auto_backup.sql`, `0003_paletas.sql`, `0004_nota_sesion.sql` y
+   `0005_descarga.sql`. Son idempotentes.
 2. En *Authentication → Users* crea tu usuario: el registro está cerrado (se abre en
    *Authentication → Sign In / Providers* si lo prefieres).
 3. En local, define `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en `.env.local`
@@ -255,7 +259,7 @@ src/
   views/           # Hoy, Session, History, SessionDetail, Routines, RoutineEditor, Exercises, Settings
   components/      # SeriesRow, ExercisePicker, BottomSheet, ConfirmDialog, RestControls, CloudPanel
   styles/          # tokens, base, componentes
-tests/             # vitest (278 tests)
+tests/             # vitest (307 tests)
 ```
 
 ## Roadmap

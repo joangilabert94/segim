@@ -239,6 +239,12 @@ p {
   color: var(--text);
 }
 
+.icon-btn:disabled {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.35;
+}
+
 .btn-row {
   display: flex;
   gap: 8px;
@@ -268,6 +274,16 @@ p {
   background: var(--danger-soft);
   border-color: var(--danger-edge);
   color: var(--danger);
+}
+
+.chip--deload {
+  background: var(--deload-soft);
+  border-color: var(--deload-edge);
+  color: var(--deload-text);
+}
+
+.chip--inline {
+  margin-left: 8px;
 }
 
 .mode-chip {

@@ -363,6 +363,8 @@ export function patchSession(id: string, mutate: (draft: Session) => void): Sess
 
 /** La rutina de la sesión (o la activa, si es libre) sube a las mejores marcas recientes. */
 function growRoutineAfter(session: Session): RoutineGrowth | undefined {
+  // En una descarga se bajan los pesos a propósito: no es momento de volver a subirlos.
+  if (session.deload) return undefined;
   const routine =
     getRoutine(session.routineId ?? '') ?? getRoutine(state.settings.activeRoutineId ?? '');
   if (!routine) return undefined;
@@ -439,6 +441,13 @@ export function setSessionDate(id: string, date: string): Session | undefined {
   setState({ sessions: sortSessions(state.sessions.map((s) => (s.id === id ? updated : s))) });
   persistSession(updated);
   return updated;
+}
+
+export function setSessionDeload(id: string, deload: boolean): void {
+  patchSession(id, (s) => {
+    if (deload) s.deload = true;
+    else delete s.deload;
+  });
 }
 
 export function reopenSession(id: string): Session | undefined {

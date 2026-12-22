@@ -3,6 +3,7 @@ import { navigate } from '../router';
 import { deleteSession, patchSession, reopenSession, setSessionDate, useStore } from '../state';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { BottomSheet } from '../components/BottomSheet';
+import { DeloadToggle } from '../components/DeloadToggle';
 import { fmtDateLong, fmtReps, fmtVolume, plural } from '../services/format';
 import { doneSetsCount, setsCount, volumeOf } from '../services/stats';
 import { fmtLoadUnit, profileLookup } from '../services/load';
@@ -124,9 +125,12 @@ export function SessionDetail({ id }: { id: string }) {
       )}
 
       <div class="card session-note-card" style="margin-top:14px">
-        <button class="btn btn-sm" onClick={openNote}>
-          ✎ {session.note ? 'Editar nota de la sesión' : 'Añadir nota de la sesión'}
-        </button>
+        <div class="btn-row">
+          <button class="btn btn-sm" onClick={openNote}>
+            ✎ {session.note ? 'Editar nota de la sesión' : 'Añadir nota de la sesión'}
+          </button>
+          <DeloadToggle session={session} />
+        </div>
         {session.note && <div class="session-note-text">{session.note}</div>}
       </div>
 

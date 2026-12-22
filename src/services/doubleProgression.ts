@@ -6,14 +6,21 @@ import { findEntry, findPreviousSession, type ExerciseRef } from './previousSess
 const isRange = (set: PlannedSet) =>
   set.durationSec === undefined && set.repsMax !== undefined && set.repsMax > set.reps;
 
-/** Series de la última sesión reciente con el ejercicio, la que decide si se sube. */
+/**
+ * Series de la última sesión reciente con el ejercicio, la que decide si se sube. Las
+ * descargas se saltan: sus pesos son bajos a propósito y frenarían la siguiente.
+ */
 export function lastRecentSets(
   sessions: Session[],
   ref: ExerciseRef,
   date: string,
   excludeId?: string,
 ): PerformedSet[] | undefined {
-  const previous = findPreviousSession(sessions, ref, { maxDate: date, excludeId });
+  const previous = findPreviousSession(sessions, ref, {
+    maxDate: date,
+    excludeId,
+    skipDeload: true,
+  });
   if (!previous || previous.date < recentSince(date)) return undefined;
   return findEntry(previous, ref)?.sets;
 }

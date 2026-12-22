@@ -28,6 +28,7 @@ import {
   patchRoutine,
   patchSession,
   replaceAll,
+  setSessionDeload,
   startFreeSession,
   startSessionFromDay,
   undoRoutineGrowth,
@@ -228,6 +229,13 @@ describe('al terminar una sesión', () => {
     finalizeSession('now');
     expect(weightOf('r1')).toBe(65);
     expect(weightOf('r2')).toBe(60);
+  });
+
+  it('una descarga no sube la rutina, aunque haya marcas mejores en el historial', async () => {
+    await load([inProgress(40, { routineId: 'r1' }), session([done(65, 8)], todayISO(), { id: 'old' })]);
+    setSessionDeload('now', true);
+    expect(finalizeSession('now')?.growth).toBeUndefined();
+    expect(weightOf('r1')).toBe(60);
   });
 
   it('sin mejora no toca la rutina', async () => {

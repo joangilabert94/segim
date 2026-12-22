@@ -60,6 +60,7 @@ const session: Session = {
   dayName: 'Torso 1',
   status: 'completed',
   note: 'Sesión con buena sensación general',
+  deload: true,
   entries: [
     {
       exerciseId: 'ex2',

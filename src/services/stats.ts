@@ -70,6 +70,21 @@ export function volumeInLast(
   return sessionsInLast(sessions, days).reduce((acc, s) => acc + volumeOf(s, profileOf), 0);
 }
 
+/** Última descarga terminada y las semanas completas que han pasado desde ella. */
+export function lastDeload(
+  sessions: Session[],
+  today: string = todayISO(),
+): { date: string; weeks: number } | undefined {
+  let date: string | undefined;
+  for (const session of sessions) {
+    if (!session.deload || session.status !== 'completed' || session.date > today) continue;
+    if (date === undefined || session.date > date) date = session.date;
+  }
+  return date === undefined
+    ? undefined
+    : { date, weeks: Math.floor(daysBetween(date, today) / 7) };
+}
+
 export function streak(sessions: Session[]): number {
   const dates = [
     ...new Set(

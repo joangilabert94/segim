@@ -1387,3 +1387,123 @@
   color: var(--dim);
   white-space: nowrap;
 }
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.dot--load {
+  background: var(--kind-load);
+}
+
+.dot--deload {
+  background: var(--kind-deload);
+}
+
+.deload-since {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.deload-since b {
+  color: var(--text);
+}
+
+.deload-toggle {
+  gap: 8px;
+}
+
+.deload-toggle.is-on {
+  background: var(--deload-soft);
+  border-color: var(--deload-edge);
+  color: var(--deload-text);
+}
+
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.calendar-weekday {
+  padding-bottom: 4px;
+  color: var(--dim);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 44px;
+  padding: 7px 0 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 0.88rem;
+  line-height: 1.2;
+}
+
+.calendar-day.has-session {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.calendar-day.is-today {
+  border-color: var(--accent-edge);
+  color: var(--accent-text);
+}
+
+.calendar-day.is-selected {
+  border-color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.calendar-day:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}
+
+.calendar-dots {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 14px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  list-style: none;
+}
+
+.calendar-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.calendar-legend b {
+  color: var(--text);
+}

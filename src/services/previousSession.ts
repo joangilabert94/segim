@@ -44,15 +44,21 @@ export function findEntry(
 export function findPreviousSession(
   sessions: Session[],
   ref: string | ExerciseRef,
-  options: { beforeDate?: string; maxDate?: string; excludeId?: string } = {},
+  options: {
+    beforeDate?: string;
+    maxDate?: string;
+    excludeId?: string;
+    skipDeload?: boolean;
+  } = {},
 ): Session | undefined {
   const target = toRef(ref);
-  const { beforeDate, maxDate, excludeId } = options;
+  const { beforeDate, maxDate, excludeId, skipDeload } = options;
   const candidates = sessions
     .filter(
       (s) =>
         s.status === 'completed' &&
         s.id !== excludeId &&
+        !(skipDeload && s.deload) &&
         (beforeDate === undefined || s.date < beforeDate) &&
         (maxDate === undefined || s.date <= maxDate),
     )

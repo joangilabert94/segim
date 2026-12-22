@@ -170,6 +170,7 @@ export function parseSession(v: unknown, where = 'Una sesión'): Session {
     dayName: requiredString(v.dayName, 'dayName', where),
     status: v.status === 'in-progress' ? 'in-progress' : 'completed',
     ...(typeof v.note === 'string' ? { note: v.note } : {}),
+    ...(v.deload === true ? { deload: true } : {}),
     entries: entries.map((entry, i) =>
       parseSessionEntry(entry, `${where}, ejercicio ${i + 1}`),
     ),

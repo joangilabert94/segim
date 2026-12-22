@@ -89,6 +89,7 @@ Session {
   status: 'in-progress' | 'completed';
   entries: SessionEntry[]; // SIN duración: no se guarda ni arranque ni final
   note?: string;           // nota general de toda la sesión
+  deload?: boolean;        // sesión de descarga
 }
 
 SessionEntry {
@@ -153,6 +154,13 @@ Settings {
   resultado) y pide confirmación: *Seguir entrenando* o *Finalizar igualmente*.
 
 ### 4.3 Historial (`#/historial`)
+- Arriba, las **semanas completas desde la última sesión de descarga** y su fecha.
+- Selector **Lista / Calendario** (se conserva al volver del detalle).
+- **Calendario mensual** (`SessionCalendar.tsx`, `services/calendar.ts`), de lunes a domingo: cada
+  día con sesiones terminadas lleva un punto por tipo, **rojo = carga** y **verde = descarga**.
+  Debajo salen las sesiones del mes; al tocar un día, solo las suyas. Los colores
+  (`--kind-*`) son los mismos en todas las paletas. Previsto: **azul = cardio**, añadiendo su tipo
+  a `SESSION_KINDS`.
 - Lista agrupada por mes: fecha, día, nº de ejercicios, volumen total (Σ peso × reps × series).
 - Detalle (`#/historial/:id`): ejercicio a ejercicio con todas las series (peso y reps de cada una), notas (incluida la nota general de la sesión, editable) y volumen; botones **editar** y **eliminar**, y **fecha de realización editable** (input de fecha que reordena el historial).
 - Estadísticas ligeras: sesiones en los últimos 30 días, volumen total, racha.
@@ -254,6 +262,7 @@ src/
     routineGrowth.ts       # la rutina sube a las mejores marcas
     records.ts             # récords de una sesión frente al historial
     weeklyVolume.ts        # series semanales por grupo muscular
+    calendar.ts            # calendario mensual y tipos de sesión
     cloneRoutine.ts
     suggestDay.ts
     stats.ts
@@ -410,6 +419,14 @@ leen por `exerciseId`, así que cambiarlo reinterpreta también el historial):
 - El aviso dice qué ejercicios suben y permite **Deshacer**, que respeta lo editado después. Si
   la marca era un error hay que corregir la sesión, o volverá a subir al terminar la siguiente.
 
+**Sesión de descarga** (`Session.deload`), que se marca en la sesión en curso o en su detalle:
+
+- Se ve con la etiqueta «descarga» en Hoy y en Historial, y con punto verde en el calendario.
+- Cuenta como entrenamiento (racha, volumen, series semanales, día sugerido), pero **no es
+  referencia**: la siguiente sesión, el «Ant.» y la progresión doble la saltan y miran la última
+  de carga. Al terminarla, la rutina no sube, y durante ella no se propone subir peso.
+- No baja los pesos sola: se ajustan a mano en la sesión.
+
 **Récords al finalizar** (contra todo el historial completado anterior, sin la propia sesión;
 la primera vez que se hace un ejercicio no hay récord):
 
@@ -478,7 +495,8 @@ la primera vez que se hace un ejercicio no hay récord):
 ## 11. Estado del repositorio y pendientes
 
 - **Sin publicar** — La rutina que se entrena sube sola sus pesos a las mejores marcas al terminar
-  cada sesión (§9.2). Sin ajustes nuevos ni migración de Supabase.
+  cada sesión (§9.2). Historial en calendario mensual y sesiones de descarga
+  (`sessions.deload`, `0005_descarga.sql`, que hay que ejecutar antes de desplegar esta versión).
 - **v0.14.0** — Nota general por sesión (`sessions.note`, `0004_nota_sesion.sql`, que hay que
   ejecutar antes de desplegar esta versión). Se crea y edita en la sesión en curso y en el
   detalle del historial, se marca con ✎ en la lista y se sincroniza con Supabase. Es opcional
@@ -571,6 +589,8 @@ la primera vez que se hace un ejercicio no hay récord):
   registro de peso corporal y medidas, descarga automática tras varias sesiones sin
   progresar, progresión en series de reps fijas y cronometradas, récords de tiempo, y avisos
   de fin de descanso en iPhone (iOS no vibra y el sonido necesita un toque previo).
+- **Previsto**: sesiones de cardio (running, trail running, ciclismo), con punto azul en el
+  calendario. Falta decidir qué datos guardan.
 - **Siguiente versión (después de v0.9.0)**: **superseries** (agrupar ejercicios que se
   alternan en la sesión).
 

@@ -72,6 +72,7 @@ export interface SessionRow {
   day_name: string;
   status: Session['status'];
   note: string | null;
+  deload: boolean;
 }
 
 export interface SessionEntryRow {
@@ -286,6 +287,7 @@ export function sessionToRows(session: Session, userId: string): SessionRows {
       day_name: session.dayName,
       status: session.status,
       note: session.note ?? null,
+      deload: session.deload === true,
     },
     entries: session.entries.map((entry, index) => ({
       user_id: userId,
@@ -376,6 +378,7 @@ export function sessionsFromRows(rows: {
     if (session.routine_id) result.routineId = session.routine_id;
     if (session.day_id) result.dayId = session.day_id;
     if (session.note) result.note = session.note;
+    if (session.deload === true) result.deload = true;
     return result;
   });
 }

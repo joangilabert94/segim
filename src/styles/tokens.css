@@ -32,6 +32,13 @@
   --ok: #12784b;
   --ok-soft: rgba(18, 120, 75, 0.12);
 
+  /* Tipos de sesión: iguales en todas las paletas para que el color siempre signifique lo mismo. */
+  --kind-load: #d92d2d;
+  --kind-deload: #1c9a55;
+  --deload-text: #12703c;
+  --deload-soft: rgba(28, 154, 85, 0.12);
+  --deload-edge: rgba(28, 154, 85, 0.4);
+
   --bar-bg: rgba(255, 255, 255, 0.95);
 
   --r-sm: 10px;
@@ -83,6 +90,12 @@
   --danger-edge: rgba(255, 122, 122, 0.3);
   --ok: #7fe3ae;
   --ok-soft: rgba(127, 227, 174, 0.12);
+
+  --kind-load: #ff5252;
+  --kind-deload: #3ddc84;
+  --deload-text: #6ee7a3;
+  --deload-soft: rgba(61, 220, 132, 0.13);
+  --deload-edge: rgba(61, 220, 132, 0.35);
 
   --bar-bg: rgba(16, 20, 18, 0.95);
 

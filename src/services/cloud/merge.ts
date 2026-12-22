@@ -46,7 +46,12 @@ export const printRoutine = (routine: Routine): string =>
   print(routineToRows({ ...routine, createdAt: '', updatedAt: '' }, ''));
 export const printExercise = (exercise: Exercise): string =>
   print(exerciseToRow({ ...exercise, createdAt: '' }, ''));
-export const printSession = (session: Session): string => print(sessionToRows(session, ''));
+// La descarga solo entra en la huella si está marcada: las bases guardadas por versiones que no la
+// conocían no la traen, y parecería que aquí ha cambiado todo el historial.
+export const printSession = (session: Session): string => {
+  const rows = sessionToRows(session, '');
+  return print({ ...rows, session: { ...rows.session, deload: rows.session.deload || undefined } });
+};
 // Las paletas, aparte: las bases guardadas por versiones que no las subían no las traen, y en la
 // misma huella parecería que aquí han cambiado todos los ajustes.
 export const printSettings = (settings: RemoteSettings): string => {

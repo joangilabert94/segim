@@ -27,6 +27,7 @@ import { LOAD_LABELS, profileLookup } from '../services/load';
 import { SeriesRow } from '../components/SeriesRow';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { BottomSheet } from '../components/BottomSheet';
+import { DeloadToggle } from '../components/DeloadToggle';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RestControls } from '../components/RestControls';
 
@@ -85,6 +86,7 @@ export function SessionView() {
     const prevSession = findPreviousSession(s.sessions, ref, {
       excludeId: session.id,
       maxDate: session.date,
+      skipDeload: true,
     });
     const prevEntry = prevSession ? findEntry(prevSession, ref) : undefined;
     const plannedEx = day?.exercises.find((e) =>
@@ -108,7 +110,7 @@ export function SessionView() {
       prevEntry,
       plannedEx,
       profile,
-      suggestion: suggestion?.progressed ? suggestion.sets : undefined,
+      suggestion: suggestion?.progressed && !session.deload ? suggestion.sets : undefined,
     };
   });
 
@@ -356,9 +358,12 @@ export function SessionView() {
       </div>
 
       <div class="card session-note-card">
-        <button class="btn btn-sm" onClick={openSessionNote}>
-          ✎ {session.note ? 'Editar nota de la sesión' : 'Añadir nota de la sesión'}
-        </button>
+        <div class="btn-row">
+          <button class="btn btn-sm" onClick={openSessionNote}>
+            ✎ {session.note ? 'Editar nota de la sesión' : 'Añadir nota de la sesión'}
+          </button>
+          <DeloadToggle session={session} />
+        </div>
         {session.note && <div class="session-note-text">{session.note}</div>}
       </div>
 

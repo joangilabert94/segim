@@ -1,18 +1,37 @@
+import { useState } from 'preact/hooks';
 import { navigate } from '../router';
 import { sortSessions, useStore } from '../state';
-import { fmtDate, fmtMonth, fmtVolume, fmtWeekday, parseISODate, plural } from '../services/format';
-import { setsCount, sessionsInLast, streak, volumeInLast, volumeOf } from '../services/stats';
+import { fmtDate, fmtMonth, fmtVolume, plural } from '../services/format';
+import { lastDeload, sessionsInLast, streak, volumeInLast } from '../services/stats';
 import { profileLookup } from '../services/load';
+import { SessionCalendar } from '../components/SessionCalendar';
+import { SessionItem } from '../components/SessionItem';
 import { WeeklySets } from '../components/WeeklySets';
+
+type HistoryViewMode = 'list' | 'calendar';
+
+const VIEWS: { id: HistoryViewMode; label: string }[] = [
+  { id: 'list', label: '☰ Lista' },
+  { id: 'calendar', label: '📅 Calendario' },
+];
+
+// Fuera del componente: al volver del detalle de una sesión se conserva la vista elegida.
+let rememberedView: HistoryViewMode = 'list';
 
 export function History() {
   const s = useStore();
+  const [view, setView] = useState(rememberedView);
+  const changeView = (next: HistoryViewMode) => {
+    rememberedView = next;
+    setView(next);
+  };
   const sessions = s.sessions;
 
   const sesiones30 = sessionsInLast(sessions, 30).length;
   const profileOf = profileLookup(s.exercises, s.settings);
   const volumen30 = volumeInLast(sessions, 30, profileOf);
   const racha = streak(sessions);
+  const deload = lastDeload(sessions);
 
   // No depender del orden almacenado: se ordena aquí para que los meses queden
   // siempre agrupados y consecutivos.
@@ -53,6 +72,21 @@ export function History() {
 
       {sessions.length > 0 && (
         <>
+          <div class="deload-since">
+            <span class="dot dot--deload" aria-hidden="true" />
+            {deload ? (
+              <span>
+                <b>
+                  {deload.weeks === 0
+                    ? 'Menos de 1 semana'
+                    : plural(deload.weeks, 'semana', 'semanas')}
+                </b>{' '}
+                desde la última descarga ({fmtDate(deload.date)})
+              </span>
+            ) : (
+              <span>Aún no has marcado ninguna sesión de descarga</span>
+            )}
+          </div>
           <div class="section-title">Series por grupo muscular</div>
           <WeeklySets sessions={sessions} exercises={s.exercises} />
         </>
@@ -68,49 +102,44 @@ export function History() {
           </button>
         </div>
       ) : (
-        groups.map((group) => (
-          <section key={group.label}>
-            <div class="month-label">{group.label}</div>
-            {group.items.map((ses) => {
-              const d = parseISODate(ses.date);
-              return (
-                <button
-                  key={ses.id}
-                  class="list-item"
-                  onClick={() => navigate(`/historial/${ses.id}`)}
-                >
-                  <div class="list-date">
-                    <div class="d">{d.getDate()}</div>
-                    <div class="w">{fmtWeekday(ses.date)}</div>
-                  </div>
-                  <div class="list-body">
-                    <div class="title">
-                      {ses.dayName}
-                      {ses.note && (
-                        <span class="tag-note" title={ses.note}>
-                          {' '}✎
-                        </span>
-                      )}
-                      {ses.status === 'in-progress' && (
-                        <span class="chip chip--accent" style="margin-left:8px">
-                          en curso
-                        </span>
-                      )}
-                    </div>
-                    <div class="sub">
-                      {fmtDate(ses.date)} ·{' '}
-                      {plural(ses.entries.length, 'ejercicio', 'ejercicios')} ·{' '}
-                      {plural(setsCount(ses), 'serie', 'series')}
-                      {ses.status === 'completed' &&
-                        ` · ${fmtVolume(volumeOf(ses, profileOf), s.settings.unit)}`}
-                    </div>
-                  </div>
-                  <span class="list-arrow">›</span>
-                </button>
-              );
-            })}
-          </section>
-        ))
+        <>
+          <div class="section-title">Sesiones</div>
+          <div class="segmented segmented--full" role="group" aria-label="Ver las sesiones como">
+            {VIEWS.map(({ id, label }) => (
+              <button
+                key={id}
+                class={view === id ? 'is-active' : ''}
+                aria-pressed={view === id}
+                onClick={() => changeView(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {view === 'calendar' ? (
+            <div style="margin-top:12px">
+              <SessionCalendar
+                sessions={ordered}
+                profileOf={profileOf}
+                unit={s.settings.unit}
+              />
+            </div>
+          ) : (
+            groups.map((group) => (
+              <section key={group.label}>
+                <div class="month-label">{group.label}</div>
+                {group.items.map((ses) => (
+                  <SessionItem
+                    key={ses.id}
+                    session={ses}
+                    profileOf={profileOf}
+                    unit={s.settings.unit}
+                  />
+                ))}
+              </section>
+            ))
+          )}
+        </>
       )}
     </>
   );

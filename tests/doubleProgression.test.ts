@@ -3,7 +3,9 @@ import type { Exercise, PerformedSet, PlannedSet, Routine, Session } from '../sr
 import { DEFAULT_SETTINGS } from '../src/models';
 import { lastRecentSets, suggestExercise } from '../src/services/doubleProgression';
 import type { LoadProfile } from '../src/services/load';
+import { findPreviousSession } from '../src/services/previousSession';
 import { buildSessionFromDay } from '../src/services/session';
+import { parseSession } from '../src/services/validation';
 
 const done = (weight: number, reps: number): PerformedSet => ({ weight, reps, done: true });
 
@@ -128,5 +130,28 @@ describe('progresión doble', () => {
       { weight: 60, reps: 12, done: false },
       { weight: 60, reps: 12, done: false },
     ]);
+  });
+});
+
+describe('sesiones de descarga', () => {
+  const ref = { exerciseId: 'press', name: 'Press banca' };
+  const load = session('carga', '2026-12-10', [done(60, 12)]);
+  const deload: Session = { ...session('descarga', '2026-12-17', [done(40, 12)]), deload: true };
+
+  it('no son la referencia de la siguiente sesión ni frenan la progresión doble', () => {
+    const last = lastRecentSets([deload, load], ref, '2026-12-22');
+    expect(last).toEqual([done(60, 12)]);
+    const out = suggestExercise([range(60)], [[done(60, 12), done(40, 12)]], last, external);
+    expect(out.sets[0].weight).toBe(62.5);
+  });
+
+  it('sí cuentan como la última vez que se hizo el ejercicio', () => {
+    expect(findPreviousSession([deload, load], ref)?.id).toBe('descarga');
+    expect(findPreviousSession([deload, load], ref, { skipDeload: true })?.id).toBe('carga');
+  });
+
+  it('la marca viaja en las copias, y sin ella no se inventa', () => {
+    expect(parseSession(JSON.parse(JSON.stringify(deload)))).toEqual(deload);
+    expect(parseSession(load)).not.toHaveProperty('deload');
   });
 });
