@@ -271,6 +271,9 @@ tests/             # vitest (307 tests)
   su tarjeta.
 - ✓ **v0.14.0**: nota general por sesión, editable en la sesión en curso y en el detalle del
   historial, con indicador ✎ en la lista y sincronizada con Supabase.
+- ✓ **v0.15.0**: la rutina sube sola a tus mejores marcas, calendario mensual en el historial y
+  sesiones de descarga.
 - **Siguiente**: superseries.
+- Sesiones de cardio (running, trail running, ciclismo), en azul en el calendario.
 - Estadísticas y gráficas de progresión.
 - Exportar/importar el catálogo hacia plantillas compartibles.

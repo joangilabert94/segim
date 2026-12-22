@@ -494,9 +494,10 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
-- **Sin publicar** — La rutina que se entrena sube sola sus pesos a las mejores marcas al terminar
-  cada sesión (§9.2). Historial en calendario mensual y sesiones de descarga
-  (`sessions.deload`, `0005_descarga.sql`, que hay que ejecutar antes de desplegar esta versión).
+- **v0.15.0** — La rutina que se entrena sube sola sus pesos a las mejores marcas al terminar
+  cada sesión (§9.2). Historial en calendario mensual, sesiones de descarga
+  (`sessions.deload`, `0005_descarga.sql`, que hay que ejecutar antes de desplegar esta versión) y
+  semanas desde la última. `npm audit` en 0 (Vite 8.4.5).
 - **v0.14.0** — Nota general por sesión (`sessions.note`, `0004_nota_sesion.sql`, que hay que
   ejecutar antes de desplegar esta versión). Se crea y edita en la sesión en curso y en el
   detalle del historial, se marca con ✎ en la lista y se sincroniza con Supabase. Es opcional
