@@ -494,6 +494,8 @@ la primera vez que se hace un ejercicio no hay récord):
 
 ## 11. Estado del repositorio y pendientes
 
+- **v0.15.1** — Las etiquetas «descarga» y «en curso» van en su propia línea en Hoy y en Historial:
+  con un título largo quedaban recortadas.
 - **v0.15.0** — La rutina que se entrena sube sola sus pesos a las mejores marcas al terminar
   cada sesión (§9.2). Historial en calendario mensual, sesiones de descarga
   (`sessions.deload`, `0005_descarga.sql`, que hay que ejecutar antes de desplegar esta versión) y
