@@ -4,6 +4,17 @@ import { fmtDate, fmtVolume, fmtWeekday, parseISODate, plural } from '../service
 import type { ProfileLookup } from '../services/load';
 import { setsCount, volumeOf } from '../services/stats';
 
+/** En su propia línea: dentro del título, un nombre largo las recortaba. */
+export function SessionTags({ session }: { session: Session }) {
+  if (!session.deload && session.status !== 'in-progress') return null;
+  return (
+    <div class="list-tags">
+      {session.deload && <span class="chip chip--deload">descarga</span>}
+      {session.status === 'in-progress' && <span class="chip chip--accent">en curso</span>}
+    </div>
+  );
+}
+
 interface Props {
   session: Session;
   profileOf: ProfileLookup;
@@ -18,16 +29,12 @@ export function SessionItem({ session, profileOf, unit }: Props) {
         <div class="w">{fmtWeekday(session.date)}</div>
       </div>
       <div class="list-body">
-        <div class="title">
-          {session.dayName}
+        <div class="title-row">
+          <div class="title">{session.dayName}</div>
           {session.note && (
             <span class="tag-note" title={session.note}>
-              {' '}✎
+              ✎
             </span>
-          )}
-          {session.deload && <span class="chip chip--deload chip--inline">descarga</span>}
-          {session.status === 'in-progress' && (
-            <span class="chip chip--accent chip--inline">en curso</span>
           )}
         </div>
         <div class="sub">
@@ -35,6 +42,7 @@ export function SessionItem({ session, profileOf, unit }: Props) {
           {plural(setsCount(session), 'serie', 'series')}
           {session.status === 'completed' && ` · ${fmtVolume(volumeOf(session, profileOf), unit)}`}
         </div>
+        <SessionTags session={session} />
       </div>
       <span class="list-arrow">›</span>
     </button>

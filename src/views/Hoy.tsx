@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { RoutineDay } from '../models';
 import { navigate } from '../router';
 import { BottomSheet } from '../components/BottomSheet';
+import { SessionTags } from '../components/SessionItem';
 import {
   startFreeSession,
   startSessionFromDay,
@@ -234,14 +235,12 @@ export function Hoy() {
               <div class="w">{fmtDate(ses.date).split(' ')[1]}</div>
             </div>
             <div class="list-body">
-              <div class="title">
-                {ses.dayName}
-                {ses.deload && <span class="chip chip--deload chip--inline">descarga</span>}
-              </div>
+              <div class="title">{ses.dayName}</div>
               <div class="sub">
                 {plural(ses.entries.length, 'ejercicio', 'ejercicios')} ·{' '}
                 {plural(setsCount(ses), 'serie', 'series')}
               </div>
+              <SessionTags session={ses} />
             </div>
             <span class="list-arrow">›</span>
           </button>

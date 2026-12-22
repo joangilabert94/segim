@@ -282,10 +282,6 @@ p {
   color: var(--deload-text);
 }
 
-.chip--inline {
-  margin-left: 8px;
-}
-
 .mode-chip {
   display: inline-flex;
   align-items: center;

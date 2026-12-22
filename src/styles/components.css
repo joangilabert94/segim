@@ -660,6 +660,32 @@
   white-space: nowrap;
 }
 
+.list-body .title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.list-body .title-row .title {
+  min-width: 0;
+}
+
+.list-body .title-row .tag-note {
+  flex: none;
+}
+
+.list-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.list-tags .chip {
+  padding: 3px 10px;
+  font-size: 0.74rem;
+}
+
 .list-body .sub {
   font-size: 0.78rem;
   color: var(--muted);
